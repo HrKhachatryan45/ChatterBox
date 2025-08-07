@@ -1,0 +1,40 @@
+from django.http import JsonResponse
+from ..utils import decode_jwt
+from ..models import User
+class JWTAuthMiddleware:
+    def __init__(self, get_response):
+        self.get_response = get_response
+    def __call__(self, request):
+        request.user = None
+        path = request.path
+        if (path.startswith('/auth/register') or \
+                path.startswith('/auth/login') or \
+                path.startswith('/auth/csrf') or \
+                path.startswith('/auth/logout') or \
+                path.startswith('/auth/refresh/accessToken') or \
+                path.startswith('/auth/verify') or \
+                path.startswith('/auth/sendVerificationEmail') or \
+                path.startswith('/auth/forgotPasswordEmail') or  \
+                path.startswith('/auth/resetPassword')) or \
+                path.startswith('/admin'):
+
+            return self.get_response(request)
+        auth_header = request.headers.get('Authorization')
+        if not auth_header or not auth_header.startswith('Bearer'):
+            return JsonResponse({'error': 'No Token Provided'}, status=401)
+        token = auth_header.split(' ')[1]
+        if not token:
+            return JsonResponse({'error': 'No Token Provided'}, status=401)
+        payload = decode_jwt(token,True)
+        if not payload:
+            return JsonResponse({'error': 'Invalid or expired token'}, status=401)
+        try:
+
+                user = User.objects.get(id=payload['user_id'])
+                request.user = user
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'User not found'}, status=401)
+
+        response = self.get_response(request)
+        return response
+

@@ -1,0 +1,2573 @@
+from django.utils import timezone
+from urllib.parse import urljoin
+from bs4 import BeautifulSoup
+import requests
+from django.http import JsonResponse, HttpResponse
+from cloudinary.uploader import upload_large
+from ..utils import convertToNormalObj,toJson,emitSocketMessage
+from ..models import User,Conversation,Message,MessageMedia,Group,Notification,Reaction
+import uuid
+import json
+from ..websockets.consumers import ChatConsumer
+import random
+from channels.layers import get_channel_layer
+from asgiref.sync import async_to_sync
+from django.db.models import F
+from django.db import transaction
+
+
+def getAllUsers(request):
+    if request.method == 'GET':
+        users = User.objects.all()
+        usersJson = [convertToNormalObj(user,user) for user in users]
+        return JsonResponse(usersJson,safe=False)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def getUserById(request,user_id):
+    if request.method == 'GET':
+        try:
+            user_uuid = uuid.UUID(user_id)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid ID format'}, status=400)
+
+        try:
+            user = User.objects.get(id=user_uuid)
+            userJson = convertToNormalObj(user,user)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'User not found'}, status=404)
+        return JsonResponse(userJson,status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def getUsersByIds(request):
+    body = json.loads(request.body)
+    userIds = body['userIds']
+    if request.method == 'POST':
+        print(userIds,86)
+        if len(userIds) == 0:
+            return JsonResponse({'error': 'Invalid data provided'}, status=404)
+        users = User.objects.filter(id__in=userIds)
+
+        if not users.exists():
+            return JsonResponse({'error': 'Users not found'}, status=404)
+        user_list = [toJson(user, user) for user in users]
+        return JsonResponse(user_list, safe=False,status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+
+def sendMessage(request):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+    receiver_id_str = request.POST.get('receiverId', '')
+    group_id_str = request.POST.get('groupId', '')
+
+    # Prevent sending message to self
+    if receiver_id_str and str(request.user.id) == receiver_id_str:
+        return JsonResponse({'error': 'You cannot send a message to yourself'}, status=400)
+
+    try:
+        sender = request.user
+        sender_id = sender.id
+        receiver_id = uuid.UUID(receiver_id_str) if receiver_id_str else None
+        group_id = uuid.UUID(group_id_str) if group_id_str else None
+    except ValueError:
+        return JsonResponse({'error': 'Invalid ID format'}, status=400)
+
+    receiver = None
+    group = None
+    if receiver_id:
+        try:
+            receiver = User.objects.get(id=receiver_id)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'Receiver not found'}, status=404)
+    elif group_id:
+        try:
+            group = Group.objects.get(id=group_id)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+    else:
+        return JsonResponse({'error': 'Receiver or Group ID required'}, status=400)
+
+    # Check blocked users (assuming blocked_users is a ManyToMany)
+    if receiver and (receiver in sender.blocked_users.all() or sender in receiver.blocked_users.all()):
+        return JsonResponse({'error': 'User not found or blocked'}, status=400)
+
+    message_text = request.POST.get('messageText', '').strip()
+
+    # Ensure files are being uploaded
+    files_uploaded = any(request.FILES.getlist(media_type) for media_type in ['photos', 'videos', 'audios', 'files'])
+    if not message_text and not files_uploaded:
+        return JsonResponse({'error': 'Message text is empty and no media provided.'}, status=400)
+
+    # Create or fetch conversation
+    conversation = None
+    if not group:
+        conversation = Conversation.objects.filter(
+            participants=sender
+        ).filter(
+            participants=receiver
+        ).first()
+
+        if not conversation:
+            conversation = Conversation.objects.create()
+            conversation.participants.add(sender, receiver)
+
+    # Create the message
+    message = None
+    if group:
+        message = Message.objects.create(
+            groupId=group.id,
+            sender=sender,
+            message=message_text
+        )
+    else:
+        message = Message.objects.create(
+            conversationId=conversation.id,
+            sender=sender,
+            receiver=receiver,
+            message=message_text
+        )
+
+    # Handle media uploads
+    if any(request.FILES.getlist(media_type) for media_type in ['photos', 'videos', 'audios', 'files']):
+        for media_type in ['photos', 'videos', 'audios', 'files']:
+            files = request.FILES.getlist(media_type)
+            for f in files:
+                uploaded = upload_large(f, resource_type='auto')
+                MessageMedia.objects.create(
+                    messageId=message.id,
+                    media_type=media_type[:-1],  # singular: photo, video, audio, file
+                    media_file=uploaded['secure_url'],
+                    media_name=f.name
+                )
+
+    sender = toJson(sender, sender)
+    receiver = toJson(receiver, receiver) if receiver else None
+    msg_data = {
+        'id': str(message.id),
+        'groupId': str(message.groupId),
+        'conversationId':str(message.conversationId),
+        'sender': sender,
+        'is_pinned': message.is_pinned,
+        'is_read': message.is_read.isoformat() if message.is_read else '',
+        'receiver': receiver,
+        'message': message.message,
+        'reactions': [
+            {
+                'user_id': str(reaction.user_id.id),
+                'reaction_type': reaction.reaction_type
+            }
+            for reaction in Reaction.objects.filter(message=message)
+        ],
+        'created_at': message.created_at.isoformat()
+    }
+
+    media_items = MessageMedia.objects.filter(messageId=message.id)
+    media_list = [{
+        'id': str(m.id),
+        'media_name': m.media_name,
+        'media_type': m.media_type,
+        'is_pinned': m.is_pinned,
+        'is_read': m.is_read.isoformat() if m.is_read else '',
+        'media_file': m.media_file.url if m.media_file else None,
+        'messageId': str(m.messageId),
+        'reactions': [
+            {
+                'user_id': str(reaction.user_id.id),
+                'reaction_type': reaction.reaction_type
+            }
+            for reaction in Reaction.objects.filter(media=m)
+        ],
+    } for m in media_items]
+
+    msg_data['media'] = media_list
+
+    if receiver_id:
+        emitSocketMessage(receiver_id, 'message.update', msg_data, 'created')
+    else:
+        print('fe')
+
+        for member in group.members.all():
+            if str(member.id) == str(request.user.id):
+                continue
+            emitSocketMessage(member.id,'message.update',msg_data,'created')
+
+    return JsonResponse(msg_data, status=200)
+
+def toggleReactToMessage(request,messageId,mediaId = None):
+    user_id = request.user.id
+    user = request.user
+    body = json.loads(request.body)
+    if request.method == 'POST':
+
+       try:
+           message = Message.objects.get(id=uuid.UUID(messageId))
+           if message.groupId:
+               try:
+                   group = Group.objects.get(id=message.groupId)
+               except Group.DoesNotExist:
+                   # Proper return on failure to find group
+                   return JsonResponse({'error': 'Group not found'}, status=404)
+               if user not in group.members.all():
+                   return JsonResponse({'error': 'You can react only to your messages'}, status=404)
+           elif message.conversationId:
+               try:
+                   conv = Conversation.objects.get(id=message.conversationId)
+               except Conversation.DoesNotExist:
+                   return JsonResponse({'error': 'Conversation not found'}, status=404)
+               if user not in conv.participants.all() :
+                   return JsonResponse({'error': 'You can react only to your messages'}, status=400)
+       except Message.DoesNotExist:
+           return JsonResponse({'error': 'Message not found'}, status=404)
+       if mediaId is not None and mediaId != '':
+           try:
+               media = MessageMedia.objects.get(id=uuid.UUID(mediaId))
+           except MessageMedia.DoesNotExist:
+               return JsonResponse({'error': 'Media not found'}, status=404)
+
+           reaction = Reaction.objects.filter(media=media,user_id=user_id).first()
+
+           if not reaction:
+               Reaction.objects.create(user_id=user,reaction_type=body['reaction'],media=media)
+           else:
+               if reaction.reaction_type == body['reaction']:
+                   reaction.delete()
+               else:
+                   reaction.reaction_type = body['reaction']
+                   reaction.save()
+       else:
+           reaction = Reaction.objects.filter(message=message, user_id=user_id).first()
+           if not reaction:
+               Reaction.objects.create(user_id=user, reaction_type=body['reaction'], message=message)
+           else:
+               if reaction.reaction_type == body['reaction']:
+                   reaction.delete()
+               else:
+                   reaction.reaction_type = body['reaction']
+                   reaction.save()
+       sender = toJson(message.sender, message.sender)
+       receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+       msg_data = {
+           'id': str(message.id),
+           'sender': sender,
+           'receiver': receiver,
+           'is_read': message.is_read.isoformat() if message.is_read else '',
+           'is_pinned': message.is_pinned,
+           'message': message.message,
+           'reactions': [
+               {
+                   'user_id': str(reaction.user_id.id),
+                   'reaction_type': reaction.reaction_type
+               }
+               for reaction in Reaction.objects.filter(message=message)
+           ],
+           'created_at': message.created_at.isoformat(),
+       }
+
+       media_items = MessageMedia.objects.filter(messageId=message.id)
+       media_list = [{
+           'id': str(m.id),
+           'media_name': m.media_name,
+           'media_type': m.media_type,
+           'is_pinned': m.is_pinned,
+           'is_read': m.is_read.isoformat() if m.is_read else '',
+           'media_file': m.media_file.url if m.media_file else None,
+           'messageId': str(m.messageId),
+           'reactions': [
+               {
+                   'user_id': str(reaction.user_id.id),
+                   'reaction_type': reaction.reaction_type
+               }
+               for reaction in Reaction.objects.filter(media=m)
+           ],
+       } for m in media_items]
+
+       msg_data['media'] = media_list
+
+       if message.conversationId:
+           msg_data['conversationId'] = str(message.conversationId)
+       elif message.groupId:
+           msg_data['groupId'] = str(group.id)
+
+
+       if message.conversationId:
+           if message.sender.id == request.user.id:
+               recID = message.receiver.id
+           else:
+               recID = message.sender.id
+           emitSocketMessage(recID, 'message.update', msg_data, 'updated')
+           return JsonResponse({
+               'msg_data': msg_data,
+               'receiverId': str(recID)
+           }, status=200)
+       elif message.groupId:
+           for member in group.members.all():
+               if str(member.id) != str(user.id):
+                   emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                   return JsonResponse({
+                       'msg_data': msg_data,
+                       'groupId': str(group.id)
+                   }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def deleteMessage(request,messageId):
+    senderId = request.user.id
+    if request.method == 'DELETE':
+        try:
+            message = Message.objects.get(id=uuid.UUID(messageId))
+        except Message.DoesNotExist:
+            return JsonResponse({'error': 'Message not found'}, status=404)
+        if not message:
+            return JsonResponse({'error': 'Message not found'}, status=404)
+        if message.sender.id != senderId:
+            return JsonResponse({'error': 'You can delete only your messages'}, status=400)
+
+        if message.receiver.id:
+            try:
+                receiver = User.objects.get(id=message.receiver.id)
+            except User.DoesNotExist:
+                return JsonResponse({'error': 'Receiver not found'}, status=404)
+
+        if message.groupId:
+            try:
+                group = Group.objects.get(message.groupId)
+            except Group.DoesNotExist:
+                return JsonResponse({'error': 'Group not found'}, status=404)
+        media = MessageMedia.objects.filter(messageId=message.id)
+
+        if not media or len(media) == 0:
+            if message.receiver.id:
+                emitSocketMessage(message.receiver.id, 'message.update', {'messageId':messageId,'receiverId':str(receiver.id)}, 'deleted')
+                message.delete()
+                return JsonResponse({
+                    'messageId': messageId,
+                    'action':'deleted',
+                    'receiverId': str(receiver.id)
+                },status=200)
+            else:
+                for member in group.members.all():
+                    emitSocketMessage(member.id, 'message.update', {'messageId':messageId,'groupId':str(group.id)}, 'deleted')
+                    message.delete()
+                    return JsonResponse({
+                        'messageId': messageId,
+                        'action':'deleted',
+                        'groupId': str(group.id)
+                    }, status=200)
+
+        message.message = None
+        message.save()
+
+
+        sender = toJson(request.user, request.user)
+        receiver = toJson(receiver, receiver) if receiver else None
+        msg_data = {
+            'id': str(message.id),
+            'sender': sender,
+            'is_pinned': message.is_pinned,
+            'is_read': message.is_read.isoformat() if message.is_read else '',
+            'receiver': receiver,
+            'message': message.message,
+            'reactions': [
+                {
+                    'user_id': str(reaction.user_id.id),
+                    'reaction_type': reaction.reaction_type
+                }
+                for reaction in Reaction.objects.filter(message=message)
+            ],
+            'created_at': message.created_at.isoformat()
+        }
+
+
+        media_items = MessageMedia.objects.filter(messageId=message.id)
+        media_list = [{
+            'id': str(m.id),
+            'media_name': m.media_name,
+            'media_type': m.media_type,
+            'is_pinned': m.is_pinned,
+            'is_read': m.is_read.isoformat() if m.is_read else '',
+            'media_file': m.media_file.url if m.media_file else None,
+            'messageId': str(m.messageId),
+            'reactions': [
+                {
+                    'user_id': str(reaction.user_id.id),
+                    'reaction_type': reaction.reaction_type
+                }
+                for reaction in Reaction.objects.filter(media=m)
+            ],
+        } for m in media_items]
+
+        msg_data['media'] = media_list
+
+        if message.conversationId:
+            msg_data['conversationId'] = str(message.conversationId)
+        elif message.groupId:
+            msg_data['groupId'] = str(group.id)
+
+        if message.receiver.id:
+            emitSocketMessage(message.receiver.id, 'message.update', msg_data, 'updated')
+            return JsonResponse({
+                'action': 'updated',
+                'receiverId':str(message.receiver.id),
+                'msg_data': msg_data
+            }, status=200)
+        else:
+            for member in group.members.all():
+                if member.id == request.user.id:
+                    continue
+                emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                return JsonResponse({
+                        'action': 'updated',
+                        'groupId': str(group.id),
+                        'msg_data': msg_data
+                    }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def deleteMedia(request,messageId,mediaId):
+    senderId = request.user.id
+    if request.method == 'DELETE':
+        try:
+            message = Message.objects.get(id=uuid.UUID(messageId))
+        except Message.DoesNotExist:
+            return JsonResponse({'error': 'Message not found'}, status=404)
+        if message.sender.id != senderId:
+            return JsonResponse({'error': 'You can delete only your messages'}, status=400)
+        try:
+            media = MessageMedia.objects.get(id=uuid.UUID(mediaId),messageId=uuid.UUID(messageId))
+        except MessageMedia.DoesNotExist:
+            return JsonResponse({'error': 'Media not found'}, status=404)
+
+        media.delete()
+
+        if message.receiver.id:
+            try:
+                receiver = User.objects.get(id=message.receiver.id)
+            except User.DoesNotExist:
+                return JsonResponse({'error': 'Receiver not found'}, status=404)
+
+        if message.groupId:
+            try:
+                group = Group.objects.get(message.groupId)
+            except Group.DoesNotExist:
+                return JsonResponse({'error': 'Group not found'}, status=404)
+
+        media = MessageMedia.objects.filter(messageId=message.id)
+
+        if (not media or len(media) == 0) and not message.message:
+            if message.receiver.id:
+                message.delete()
+                emitSocketMessage(message.receiver.id, 'message.update', {'messageId': messageId,'receiverId':str(receiver.id)}, 'deleted')
+                return JsonResponse({
+                    'messageId': messageId,
+                    'action': 'deleted',
+                    'receiverId': str(receiver.id)
+                }, status=200)
+            else:
+                for member in group.members.all():
+                    message.delete()
+                    emitSocketMessage(member.id, 'message.update', {'messageId': messageId,'groupId':str(group.id)}, 'deleted')
+                    return JsonResponse({
+                        'messageId': messageId,
+                        'action': 'deleted',
+                        'groupId': str(group.id)
+                    }, status=200)
+
+        sender = toJson(request.user, request.user)
+        receiver = toJson(receiver, receiver) if receiver else None
+        msg_data = {
+            'id': str(message.id),
+            'sender': sender,
+            'is_pinned': message.is_pinned,
+            'is_read': message.is_read.isoformat() if message.is_read else '',
+            'receiver': receiver,
+            'message': message.message,
+            'reactions': [
+                {
+                    'user_id': str(reaction.user_id.id),
+                    'reaction_type': reaction.reaction_type
+                }
+                for reaction in Reaction.objects.filter(message=message)
+            ],
+            'created_at': message.created_at.isoformat()
+        }
+
+        media_items = MessageMedia.objects.filter(messageId=message.id)
+        media_list = [{
+            'id': str(m.id),
+            'media_name': m.media_name,
+            'media_type': m.media_type,
+            'is_pinned': m.is_pinned,
+            'is_read': m.is_read.isoformat() if m.is_read else '',
+            'media_file': m.media_file.url if m.media_file else None,
+            'messageId': str(m.messageId),
+            'reactions': [
+                {
+                    'user_id': str(reaction.user_id.id),
+                    'reaction_type': reaction.reaction_type
+                }
+                for reaction in Reaction.objects.filter(media=m)
+            ],
+        } for m in media_items]
+
+        msg_data['media'] = media_list
+
+        if message.conversationId:
+            msg_data['conversationId'] = str(message.conversationId)
+        elif message.groupId:
+            msg_data['groupId'] = str(group.id)
+
+        if message.receiver.id:
+            emitSocketMessage(message.receiver.id, 'message.update', msg_data, 'updated')
+            return JsonResponse({
+                'action': 'updated',
+                'msg_data': msg_data,
+                'receiverId': str(message.receiver.id)
+            }, status=200)
+        else:
+            for member in group.members.all():
+                if member.id == request.user.id:
+                    continue
+                emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                return JsonResponse({
+                'action': 'updated',
+                'msg_data': msg_data,
+                'groupId': str(group.id)
+                 }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def deleteConversation(request,convId):
+    if request.method == 'DELETE':
+        try:
+            conversation = Conversation.objects.get(id=uuid.UUID(convId))
+        except Conversation.DoesNotExist:
+            return JsonResponse({'error': 'Conversation not found'}, status=404)
+
+        if request.user not in conversation.participants.all():
+            return JsonResponse({'error': 'You aren\'t part of conversation '}, status=404)
+        receiver_id = [str(user.id) for user in conversation.participants.all() if str(user.id) != str(request.user.id)]
+        print(receiver_id,8481)
+        if receiver_id[0]:
+            emitSocketMessage(receiver_id[0], 'update.conversations', {'convId': convId}, 'deleted')
+
+        conversation.delete()
+
+        Message.objects.filter(conversationId=convId).delete()
+        return JsonResponse({
+            'convId': convId
+        }, status=200)
+
+
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def archiveConversation(request,convId):
+    if request.method == 'POST':
+        user = request.user
+        try:
+            conversation = Conversation.objects.get(id=convId)
+        except Conversation.DoesNotExist:
+            return JsonResponse({'error': 'Conversation not found'}, status=404)
+        if str(request.user.id)  in list(conversation.is_archived):
+            return JsonResponse({'error': 'Conversation already archived'}, status=404)
+
+        if request.user not in conversation.participants.all():
+            return JsonResponse({'error': 'You aren\'t part of the conversation'}, status=404)
+
+        conversation.is_archived.append(str(request.user.id))
+        conversation.save()
+
+        participants = [toJson(user, user) for user in conversation.participants.all()]
+
+        conv_data = {
+            'id': str(conversation.id),
+            'participants': participants,
+            'is_pinned': conversation.is_pinned,
+            'is_archived': conversation.is_archived,
+            'wallpaper': conversation.wallpaper.url if conversation.wallpaper else None,
+            'wallpaper_gradient': conversation.wallpaper_gradient,
+            'created_at': conversation.created_at.isoformat()
+        }
+
+        return JsonResponse(conv_data, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def restoreConversation(request,convId):
+    if request.method == 'POST':
+        user = request.user
+        try:
+            conversation = Conversation.objects.get(id=uuid.UUID(convId))
+        except Conversation.DoesNotExist:
+            return JsonResponse({'error': 'Conversation not found'}, status=404)
+
+        if request.user not in conversation.participants.all():
+            return JsonResponse({'error': 'You aren\'t part of the conversation'}, status=404)
+
+        if str(request.user.id) not in list(conversation.is_archived):
+            return JsonResponse({'error': 'Conversation already restored'}, status=404)
+
+        conversation.is_archived.remove(str(request.user.id))
+        conversation.save()
+
+        participants = [toJson(user, user) for user in conversation.participants.all()]
+        conv_data = {
+            'id': str(conversation.id),
+            'participants': participants,
+            'is_pinned': conversation.is_pinned,
+            'is_archived': conversation.is_archived,
+            'wallpaper': conversation.wallpaper.url if conversation.wallpaper else None,
+            'wallpaper_gradient': conversation.wallpaper_gradient,
+            'created_at': conversation.created_at.isoformat()
+        }
+        return JsonResponse(conv_data, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def restoreConversationsAndGroups(request):
+    body = json.loads(request.body)
+    convIds = [chat['id'] for chat in body['chatIds'] if chat['type'] == 'conversation']
+    groupIds = [chat['id'] for chat in body['chatIds'] if chat['type'] == 'group']
+    if request.method == 'POST':
+        try:
+            user = request.user
+            if len(convIds) > 0:
+                conversations = Conversation.objects.filter(
+                    id__in=convIds,
+                    participants=user
+                )
+
+                if not conversations.exists():
+                    return JsonResponse({'error': 'Some conversations not found or you are not part of them'}, status=404)
+
+                conversations.update(is_archived=F('is_archived') - str(user.id))
+
+            if len(groupIds) > 0:
+                print(groupIds,8)
+                groups = Group.objects.filter(
+                    id__in=groupIds,
+                    members=user
+                )
+                if not groups.exists():
+                    return JsonResponse({'error': 'Some Groups not found or you are not part of them'}, status=404)
+
+                # Update all conversations at once (removing user from archived list)
+                groups.update(is_archived=F('is_archived') - str(user.id))
+
+            try:
+                groups = Group.objects.filter(id__in=groupIds)
+            except Group.DoesNotExist:
+                return JsonResponse({'error': 'Some Groups not found'}, status=404)
+
+            group_list = []
+            for group in groups:
+                group_data = {
+                    'id': str(group.id),
+                    'name': group.name,
+                    'is_pinned': group.is_pinned,
+                    'is_archived': group.is_archived,
+                    'members': [toJson(userX, userX) for userX in group.members.all()],
+                    'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                    'wallpaper_gradient': group.wallpaper_gradient,
+                    'image': group.image.url if group.image else None,
+                    'admin': str(group.admin.id),
+                    'created_at': group.created_at.isoformat()
+                }
+
+                group_list.append(group_data)
+            conv_list = []
+
+            try:
+                conversations = Conversation.objects.filter(id__in=convIds)
+            except Group.DoesNotExist:
+                return JsonResponse({'error': 'Some Convs not found'}, status=404)
+
+            for conv in conversations:
+                participants = [toJson(user, user) for user in conv.participants.all()]
+                conv_data = {
+                    'id': str(conv.id),
+                    'participants': participants,
+                    'is_pinned': conv.is_pinned,
+                    'is_archived': conv.is_archived,
+                    'wallpaper': conv.wallpaper.url if conv.wallpaper else None,
+                    'wallpaper_gradient': conv.wallpaper_gradient,
+                    'created_at': conv.created_at.isoformat()
+                }
+                conv_list.append(conv_data)
+            return JsonResponse({'groups':group_list,'conversations':conv_list}, status=200)
+
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+
+    return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def deleteConversationsAndGroups(request):
+    body = json.loads(request.body)
+    convIds = [chat['id'] for chat in body['chatIds'] if chat['type'] == 'conversation']
+    groupIds = [chat['id'] for chat in body['chatIds'] if chat['type'] == 'group']
+    if request.method == 'DELETE':
+        try:
+            user = request.user
+            if len(convIds) > 0:
+                conversations = Conversation.objects.filter(
+                    id__in=convIds,
+                    participants=user
+                )
+
+                if not conversations.exists():
+                    return JsonResponse({'error': 'Some conversations not found or you are not part of them'}, status=404)
+
+                conversations.delete()
+                for conversation in conversations:
+                    conversation.is_archived.remove(str(user.id))
+                    receiver_id = [str(user.id) for user in conversation.participants.all() if
+                                   str(user.id) != str(request.user.id)]
+                    print(receiver_id, 8481)
+                    if receiver_id[0]:
+                        emitSocketMessage(receiver_id[0], 'update.conversations', {'convId': conversation.id}, 'deleted')
+
+            if len(groupIds) > 0:
+                print(groupIds,8)
+                groups = Group.objects.filter(
+                    id__in=groupIds,
+                    members=user
+                )
+                if not groups.exists():
+                    return JsonResponse({'error': 'Some Groups not found or you are not part of them'}, status=404)
+                groups.update(is_archived=F('is_archived') - str(user.id))
+                for group in groups:
+                    groupId = group.id
+                    list_mem = list(group.members.all())
+                    if len(list_mem) == 1:
+                        for member in group.members.all():
+                            if str(member.id) == str(request.user.id):
+                                continue
+                            group_data = {
+                                'id': str(group.id),
+                            }
+                            emitSocketMessage(member.id, 'group.updated', group_data, 'deleted')
+
+                        group.delete()
+                        return JsonResponse({'groupId': groupId}, status=200)
+
+                    if (user.id == group.admin.id):
+                        group.members.remove(user)
+                        remaining_members = list(group.members.all())
+                        randomMember = random.choice(remaining_members)
+                        group.admin = randomMember
+                        group.save()
+
+                        for member in group.members.all():
+                            if str(member.id) == str(request.user.id):
+                                continue
+                            group_data = {
+                                'id': str(group.id),
+                                'name': group.name,
+                                'is_pinned': group.is_pinned,
+                                'is_archived': group.is_archived,
+                                'members': [toJson(userX, userX) for userX in group.members.all()],
+                                'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                                'wallpaper_gradient': group.wallpaper_gradient,
+                                'image': group.image.url if group.image else None,
+                                'admin': str(group.admin.id),
+                                'created_at': group.created_at.isoformat()
+                            }
+                            emitSocketMessage(member.id, 'group.updated', group_data, 'updated')
+
+                        return JsonResponse({'groupId': groupId}, status=200)
+
+                    if group.members.filter(id=user.id).exists():
+                        group.members.remove(user)
+                        group.save()
+
+                        for member in group.members.all():
+                            if str(member.id) == str(request.user.id):
+                                continue
+                            group_data = {
+                                'id': str(group.id),
+                                'name': group.name,
+                                'is_pinned': group.is_pinned,
+                                'is_archived': group.is_archived,
+                                'members': [toJson(userX, userX) for userX in group.members.all()],
+                                'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                                'wallpaper_gradient': group.wallpaper_gradient,
+                                'image': group.image.url if group.image else None,
+                                'admin': str(group.admin.id),
+                                'created_at': group.created_at.isoformat()
+                            }
+                            emitSocketMessage(member.id, 'group.updated', group_data, 'updated')
+
+            conversations = Conversation.objects.filter(participants = user)
+            conv_list = []
+            for conv in conversations:
+                participants = [toJson(user, user) for user in conv.participants.all()]
+                conv_data = {
+                    'id': str(conv.id),
+                    'participants': participants,
+                    'is_pinned': conv.is_pinned,
+                    'is_archived': conv.is_archived,
+                    'wallpaper': conv.wallpaper.url if conv.wallpaper else None,
+                    'wallpaper_gradient': conv.wallpaper_gradient,
+                    'created_at': conv.created_at.isoformat()
+                }
+                conv_list.append(conv_data)
+            group_list = []
+            groups = Group.objects.filter(members=user)
+            for group in groups:
+                group_data = {
+                    'id': str(group.id),
+                    'name': group.name,
+                    'is_pinned': group.is_pinned,
+                    'is_archived': group.is_archived,
+                    'members': [toJson(userX, userX) for userX in group.members.all()],
+                    'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                    'wallpaper_gradient': group.wallpaper_gradient,
+                    'image': group.image.url if group.image else None,
+                    'admin': str(group.admin.id),
+                    'created_at': group.created_at.isoformat()
+                }
+                group_list.append(group_data)
+
+            return JsonResponse({'conversations':conv_list,'groups':group_list} ,status=200)
+
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=500)
+
+    return JsonResponse({'error': 'Invalid method'}, status=400)
+
+
+
+
+def pinConversation(request,convId):
+    if request.method == 'POST':
+        try:
+            new_uuid = uuid.UUID(convId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Conversation ID'}, status=404)
+        try:
+            conversation = Conversation.objects.get(id=new_uuid)
+        except Conversation.DoesNotExist:
+            return JsonResponse({'error': 'Conversation not found'}, status=404)
+        if request.user not in conversation.participants.all():
+            return JsonResponse({'error': 'You aren\'t part of the conversation'}, status=404)
+        if str(request.user.id)  in  list(conversation.is_pinned):
+            return JsonResponse({'error': 'Conversation already pinned'}, status=404)
+        conversation.is_pinned.append(str(request.user.id))
+        conversation.save()
+
+        participants = [toJson(user, user) for user in conversation.participants.all()]
+
+        conv_data = {
+            'id': str(conversation.id),
+            'participants': participants,
+            'is_pinned': conversation.is_pinned,
+            'is_archived': conversation.is_archived,
+            'wallpaper': conversation.wallpaper.url if conversation.wallpaper else None,
+            'wallpaper_gradient': conversation.wallpaper_gradient,
+            'created_at': conversation.created_at.isoformat()
+        }
+        return JsonResponse(conv_data, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def unPinConversation(request,convId):
+    if request.method == 'POST':
+        try:
+            new_uuid = uuid.UUID(convId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Conversation ID'}, status=404)
+        try:
+            conversation = Conversation.objects.get(id=new_uuid)
+        except Conversation.DoesNotExist:
+            return JsonResponse({'error': 'Conversation not found'}, status=404)
+
+        if request.user not in conversation.participants.all():
+            return JsonResponse({'error': 'You aren\'t part of the conversation'}, status=404)
+
+        if str(request.user.id) not in list(conversation.is_pinned):
+            return JsonResponse({'error': 'Conversation already unpinned'}, status=404)
+
+        conversation.is_pinned.remove(str(request.user.id))
+        conversation.save()
+        participants = [toJson(user, user) for user in conversation.participants.all()]
+
+        conv_data = {
+            'id': str(conversation.id),
+            'participants': participants,
+            'is_pinned': conversation.is_pinned,
+            'is_archived': conversation.is_archived,
+            'wallpaper': conversation.wallpaper.url if conversation.wallpaper else None,
+            'wallpaper_gradient': conversation.wallpaper_gradient,
+            'created_at': conversation.created_at.isoformat()
+        }
+        return JsonResponse(conv_data, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def editMessage(request,messageId):
+    if request.method == 'PUT':
+        body = json.loads(request.body)
+        try:
+            message = Message.objects.get(id=uuid.UUID(messageId))
+        except Message.DoesNotExist:
+            return JsonResponse({'error': 'Message not found'}, status=404)
+
+        if message.groupId:
+            try:
+                group = Group.objects.get(id=message.groupId)
+            except Group.DoesNotExist:
+                # Proper return on failure to find group
+                return JsonResponse({'error': 'Group not found'}, status=404)
+            if request.user not in group.members.all():
+                return JsonResponse({'error': 'You can react only to your messages'}, status=404)
+        if message.conversationId:
+             try:
+                 conversation = Conversation.objects.get(id=message.conversationId)
+             except Conversation.DoesNotExist:
+                 return JsonResponse({'error': 'Conversation not found'}, status=404)
+             if request.user not in conversation.participants.all():
+                return JsonResponse({'error': 'You can react only to your messages'}, status=400)
+
+        if body['message']:
+            message.message = body['message']
+            message.save()
+            sender = toJson(message.sender, message.sender)
+            receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+            msg_data = {
+                'id': str(message.id),
+                'sender': sender,
+                'receiver': receiver,
+                'is_read': message.is_read.isoformat() if message.is_read else '',
+                'is_pinned': message.is_pinned,
+                'message': message.message,
+                'reactions': [
+                    {
+                        'user_id': str(reaction.user_id.id),
+                        'reaction_type': reaction.reaction_type
+                    }
+                    for reaction in Reaction.objects.filter(message=message)
+                ],
+                'created_at': message.created_at.isoformat(),
+            }
+
+            media_items = MessageMedia.objects.filter(messageId=message.id)
+            media_list = [{
+                'id': str(m.id),
+                'media_name': m.media_name,
+                'media_type': m.media_type,
+                'is_read': m.is_read.isoformat() if m.is_read else '',
+                'is_pinned': m.is_pinned,
+                'media_file': m.media_file.url if m.media_file else None,
+                'messageId': str(m.messageId),
+                'reactions': [
+                    {
+                        'user_id': str(reaction.user_id.id),
+                        'reaction_type': reaction.reaction_type
+                    }
+                    for reaction in Reaction.objects.filter(media=m)
+                ],
+            } for m in media_items]
+
+            msg_data['media'] = media_list
+
+            # Add conversation/group context
+            if message.conversationId:
+                msg_data['conversationId'] = str(message.conversationId)
+            elif message.groupId:
+                msg_data['groupId'] = str(group.id)
+
+            # Emit socket updates
+            if message.conversationId:
+                emitSocketMessage(message.receiver.id, 'message.update', msg_data, 'updated')
+                return JsonResponse({
+                    'msg_data': msg_data,
+                    'receiverId': str(message.receiver.id)
+                }, status=200)
+            elif message.groupId:
+                for member in group.members.all():
+                    if str(member.id) != str(request.user.id):
+                        emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                        return JsonResponse({
+                            'msg_data': msg_data,
+                            'groupId': str(group.id)
+                        }, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def createGroup(request):
+    user = request.user
+    body = json.loads(request.body)
+    if len(body['members']) < 3:
+        return JsonResponse({'error': 'Minimum group chat members are 3'}, status=400)
+    if request.method == 'POST':
+        try:
+            with transaction.atomic():
+                group = Group.objects.create(
+                    name = body['name'],
+                    admin = user
+                )
+
+                if str(user.id) not in body['members']:
+                    return JsonResponse({'error': 'You have to be part of group toot'}, status=401)
+                for member in body['members']:
+                    try:
+                        uuid_member = uuid.UUID(member)
+                    except ValueError:
+                        raise Exception('Invalid UUID member')
+                    try:
+                        userX = User.objects.get(id=uuid_member)
+                    except User.DoesNotExist:
+                        raise Exception('User not found with id:' + member)
+
+                    if not userX.is_verified:
+                        raise Exception('User not verified')
+                    group.members.add(userX)
+                group.save()
+        except Exception as e:
+            return JsonResponse({'error': str(e)},status=400)
+
+        for member in group.members.all():
+            if str(member.id) == str(request.user.id):
+                continue
+            group_data = {
+                'id': str(group.id),
+                'name': group.name,
+                'is_pinned': group.is_pinned,
+                'is_archived': group.is_archived,
+                'members': [toJson(userX, userX) for userX in group.members.all()],
+                'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                'wallpaper_gradient': group.wallpaper_gradient,
+                'image': group.image.url if group.image else None,
+                'admin': str(group.admin.id),
+                'created_at': group.created_at.isoformat()
+            }
+            channel_layer = get_channel_layer()
+            chat_group_name = f"user_{member.id}"
+            if chat_group_name:
+                # Send the message to the specific user (receiver)
+                async_to_sync(channel_layer.group_send)(
+                    chat_group_name,
+                    {
+                        "type": "group.updated",  # Message type, define in your consumer
+                        "action":"created",
+                        "data": group_data  # The actual message data
+                    }
+                )
+
+        group_data = {
+            'id': str(group.id),
+            'name': group.name,
+            'is_pinned': group.is_pinned,
+            'is_archived': group.is_archived,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
+            'admin': str(group.admin.id),
+            'created_at': group.created_at.isoformat()
+        }
+
+        return JsonResponse({
+            'group_data': group_data,
+        }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def addMembersToGroup(request,groupId):
+    user = request.user
+    body = json.loads(request.body)
+    if request.method == 'PUT':
+        try:
+            uuid_groupId = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=uuid_groupId)
+            print(group.admin.id,user.id)
+
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+        if group.admin.id != user.id:
+            return JsonResponse({'error': 'Only admins can add members '}, status=403)
+        for member in body['members']:
+            try:
+                uuid_member = uuid.UUID(member)
+            except ValueError:
+                return JsonResponse({'error': 'Invalid Member Id'}, status=404)
+            try:
+                userX = User.objects.get(id=uuid_member)
+            except User.DoesNotExist:
+                return JsonResponse({'error': 'User not found with id:' + member}, status=404)
+            if userX.id not in [member.id for member in group.members.all()]:
+                group.members.add(member)
+            else:
+                return JsonResponse({'error': 'Member already exists'}, status=400)
+        group.save()
+
+        for member in group.members.all():
+            if str(member.id) == str(request.user.id):
+                continue
+            group_data = {
+                'id': str(group.id),
+                'name': group.name,
+                'is_pinned': group.is_pinned,
+                'is_archived': group.is_archived,
+                'members': [toJson(userX, userX) for userX in group.members.all()],
+                'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                'wallpaper_gradient': group.wallpaper_gradient,
+                'image': group.image.url if group.image else None,
+                'admin': str(group.admin.id),
+                'created_at': group.created_at.isoformat()
+            }
+            channel_layer = get_channel_layer()
+            chat_group_name = f"user_{member.id}"
+            if chat_group_name:
+                # Send the message to the specific user (receiver)
+                async_to_sync(channel_layer.group_send)(
+                    chat_group_name,
+                    {
+                        "type": "group.updated" ,  # Message type, define in your consumer
+                        "action":"created" if str(member.id) in body['members'] else "updated",
+                        "data": group_data  # The actual message data
+                    }
+                )
+
+        group_data = {
+            'id': str(group.id),
+            'name': group.name,
+            'is_pinned': group.is_pinned,
+            'is_archived': group.is_archived,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
+            'admin': str(group.admin.id),
+            'created_at': group.created_at.isoformat()
+        }
+
+        return JsonResponse({
+            'group_data': group_data,
+        }, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def removeMembersFromGroup(request,groupId):
+    user = request.user
+    body = json.loads(request.body)
+    if request.method == 'PUT':
+        try:
+            uuid_groupId = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=uuid_groupId)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+        if group.admin.id != user.id:
+            return JsonResponse({'error': 'Only admins can remove members '}, status=403)
+        for member in body['members']:
+            try:
+                uuid_member = uuid.UUID(member)
+            except ValueError:
+                return JsonResponse({'error': 'Invalid Member Id'}, status=404)
+            try:
+                userX = User.objects.get(id=uuid_member)
+            except User.DoesNotExist:
+                return JsonResponse({'error': 'User not found with id:' + member}, status=404)
+            if uuid_member == group.admin.id:
+                return JsonResponse({'error': 'Admins cannot delete themselves'}, status=404)
+            if userX.id  in [member.id for member in group.members.all()]:
+                group.members.remove(member)
+            else:
+                return JsonResponse({'error': 'User not in group'}, status=400)
+        group.save()
+        for member in group.members.all():
+            if str(member.id) == str(request.user.id):
+                continue
+            group_data = {
+                'id': str(group.id),
+                'name': group.name,
+                'is_pinned': group.is_pinned,
+                'is_archived': group.is_archived,
+                'members': [toJson(userX, userX) for userX in group.members.all()],
+                'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                'wallpaper_gradient': group.wallpaper_gradient,
+                'image': group.image.url if group.image else None,
+                'admin': str(group.admin.id),
+                'created_at': group.created_at.isoformat()
+            }
+            channel_layer = get_channel_layer()
+            chat_group_name = f"user_{member.id}"
+            if chat_group_name:
+                # Send the message to the specific user (receiver)
+                async_to_sync(channel_layer.group_send)(
+                    chat_group_name,
+                    {
+                        "type": "group.updated",  # Message type, define in your consumer
+                        "action":"updated",
+                        "data": group_data  # The actual message data
+                    }
+                )
+        for member in body['members']:
+            group_data = {
+                'id': str(group.id)
+            }
+            channel_layer = get_channel_layer()
+            chat_group_name = f"user_{member}"
+            async_to_sync(channel_layer.group_send)(
+                chat_group_name,
+                {
+                    "type": "group.updated",  # Message type, define in your consumer
+                    "action": "deleted",
+                    "data": group_data  # The actual message data
+                }
+            )
+
+        group_data = {
+            'id': str(group.id),
+            'name': group.name,
+            'is_pinned': group.is_pinned,
+            'is_archived': group.is_archived,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
+            'admin': str(group.admin.id),
+            'created_at': group.created_at.isoformat()
+        }
+
+        return JsonResponse({
+            'group_data': group_data,
+        }, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def deleteNotifications(request):
+    body = json.loads(request.body)
+    notIds = body['notIds']
+    if request.method == 'DELETE':
+        notifications = Notification.objects.filter(id__in=notIds,receiver=request.user.id)
+        if not notifications.exists():
+            return JsonResponse({'error': 'Some notifications not found or not yours ot delete'}, status=404)
+        notifications.delete()
+
+        updatedNots = Notification.objects.filter(receiver=request.user.id)
+
+        notif_list = []
+        if (len(updatedNots) > 0):
+            for notification in updatedNots:
+                sender = toJson(notification.sender, notification.sender)
+                receiver = toJson(notification.receiver, notification.receiver)
+                notif_data = {
+                    'id': str(notification.id),
+                    'is_read': notification.is_read,
+                    'type': notification.type,
+                    'sender': sender,
+                    'receiver': receiver,
+                    'message': notification.message,
+                    'created_at': notification.created_at.isoformat()
+                }
+                notif_list.append(notif_data)
+
+        return JsonResponse({'notifications': notif_list}, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def makeNotificationsRead(request):
+    body = json.loads(request.body)
+    notIds = body['notIds']
+    if request.method == 'PUT':
+        notifications = Notification.objects.filter(id__in=notIds,receiver=request.user.id)
+        if not notifications.exists():
+            return JsonResponse({'error': 'Some notifications not found or not yours ot delete'}, status=404)
+        notifications.update(is_read=True)
+
+        updatedNots = Notification.objects.filter(receiver=request.user.id)
+
+        notif_list = []
+        if (len(updatedNots) > 0):
+            for notification in updatedNots:
+                sender = toJson(notification.sender, notification.sender)
+                receiver = toJson(notification.receiver, notification.receiver)
+                notif_data = {
+                    'id': str(notification.id),
+                    'is_read':notification.is_read,
+                    'type':notification.type,
+                    'sender': sender,
+                    'receiver': receiver,
+                    'message': notification.message,
+                    'created_at': notification.created_at.isoformat()
+                }
+                notif_list.append(notif_data)
+
+        return JsonResponse({'notifications': notif_list}, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+
+def editGroup(request,groupId):
+    user = request.user
+    if request.method == 'POST':
+        try:
+            uuid_groupId = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=uuid_groupId)
+            if not group.members.filter(id=user.id).exists():
+                return JsonResponse({'error': 'Unauthorized !! Not Part Of the Group'}, status=404)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+        name = request.POST.get("name")
+        wallpaper = request.FILES.get("wallpaper")
+        image = request.FILES.get("image")
+        remWall = request.POST.get('rem-wall')
+        remImg = request.POST.get('rem-img')
+        wallpaper_gradient = request.POST.get('wallpaper_gradient')
+
+        if group.name == name and not wallpaper and not image and not remWall and not remImg and not wallpaper_gradient:
+            return JsonResponse({'error': 'Nothing to update'}, status=400)
+
+        if not name and not wallpaper and not image and not remWall and not remImg and not wallpaper_gradient:
+            return JsonResponse({'error': 'Missing fields'}, status=400)
+
+        if name:
+            if len(name) > 50:
+                return JsonResponse({'error': 'Name too long'}, status=400)
+            group.name = name
+
+        if remWall and remWall == 'remove':
+            group.wallpaper = None
+
+
+        if remImg and remImg == 'remove':
+            group.image = None
+
+        if wallpaper:
+            print(wallpaper,884887878)
+            print(wallpaper.size / 1024 / 1024, 'feig')
+            uploaded = upload_large(wallpaper,resource_type='auto')
+            if (wallpaper.size / 1024 / 1024 ) > 10:
+                return JsonResponse({'error': 'Wallpaper must be less than 10 MB'}, status=400)
+            group.wallpaper = uploaded['secure_url']
+            group.wallpaper_gradient = ''
+
+        if image:
+            uploaded = upload_large(image,resource_type='auto')
+            print(uploaded,7487)
+            if (image.size / 1024 / 1024 ) > 5:
+                return JsonResponse({'error': 'Image must be less than 5 MB'}, status=400)
+            group.image = uploaded['secure_url']
+
+        if wallpaper_gradient:
+            group.wallpaper_gradient = wallpaper_gradient
+            group.wallpaper = ''
+
+        group.save()
+
+        for member in group.members.all():
+            if str(member.id) == str(request.user.id):
+                continue
+            group_data = {
+                'id': str(group.id),
+                'name': group.name,
+                'is_pinned': group.is_pinned,
+                'is_archived': group.is_archived,
+                'members': [toJson(userX, userX) for userX in group.members.all()],
+                'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                'wallpaper_gradient': group.wallpaper_gradient,
+                'image': group.image.url if group.image else None,
+                'admin': str(group.admin.id),
+                'created_at': group.created_at.isoformat()
+            }
+
+            emitSocketMessage(member.id,'group.updated',group_data,'updated')
+
+        group_data = {
+            'id': str(group.id),
+            'name': group.name,
+            'is_pinned': group.is_pinned,
+            'is_archived': group.is_archived,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
+            'admin': str(group.admin.id),
+            'created_at': group.created_at.isoformat()
+        }
+
+        return JsonResponse({
+            'group_data': group_data,
+        }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def pinGroup(request,groupId):
+    user = request.user
+    if request.method == 'PUT':
+        try:
+            uuid_groupId = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=uuid_groupId)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+        if not group.members.filter(id=user.id).exists():
+            return JsonResponse({'error': 'Unauthorized !! Not Part Of the Group'}, status=404)
+
+        if str(request.user.id) in list(group.is_pinned):
+            return JsonResponse({'error': 'Group  already pinned'}, status=409)
+
+        group.is_pinned.append(str(request.user.id))
+        group.save()
+
+        group_data = {
+            'id': str(group.id),
+            'name': group.name,
+            'is_pinned': group.is_pinned,
+            'is_archived': group.is_archived,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
+            'admin': str(group.admin.id),
+            'created_at': group.created_at.isoformat()
+        }
+
+        return JsonResponse({
+            'group_data': group_data,
+        }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def unPinGroup(request,groupId):
+    user = request.user
+    if request.method == 'PUT':
+        try:
+            uuid_groupId = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=uuid_groupId)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+        if not group.members.filter(id=user.id).exists():
+            return JsonResponse({'error': 'Unauthorized !! Not Part Of the Group'}, status=404)
+        if str(request.user.id) not in list(group.is_pinned):
+            return JsonResponse({'error': 'Group  already unpinned'}, status=409)
+
+
+        group.is_pinned.remove(str(request.user.id))
+        group.save()
+
+        group_data = {
+            'id': str(group.id),
+            'name': group.name,
+            'is_pinned': group.is_pinned,
+            'is_archived': group.is_archived,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
+            'admin': str(group.admin.id),
+            'created_at': group.created_at.isoformat()
+        }
+
+        return JsonResponse({
+            'group_data': group_data,
+        }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def archiveGroup(request,groupId):
+    user = request.user
+    if request.method == 'PUT':
+        try:
+            uuid_groupId = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=uuid_groupId)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+        if not group.members.filter(id=user.id).exists():
+            return JsonResponse({'error': 'Unauthorized !! Not Part Of the Group'}, status=404)
+
+        if str(request.user.id) in list(group.is_archived):
+            return JsonResponse({'error': 'Group  already archived'}, status=409)
+
+
+        group.is_archived.append(str(request.user.id))
+        group.save()
+
+        group_data = {
+            'id': str(group.id),
+            'name': group.name,
+            'is_pinned': group.is_pinned,
+            'is_archived': group.is_archived,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
+            'admin': str(group.admin.id),
+            'created_at': group.created_at.isoformat()
+        }
+
+        return JsonResponse({
+            'group_data': group_data,
+        }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def restoreGroup(request,groupId):
+    user = request.user
+    if request.method == 'PUT':
+        try:
+            uuid_groupId = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=uuid_groupId)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+        if not group.members.filter(id=user.id).exists():
+            return JsonResponse({'error': 'Unauthorized !! Not Part Of the Group'}, status=404)
+
+        if str(request.user.id) not in list(group.is_archived):
+            return JsonResponse({'error': 'Group  already restored'}, status=409)
+
+        group.is_archived.remove(str(request.user.id))
+        group.save()
+
+        group_data = {
+            'id': str(group.id),
+            'name': group.name,
+            'is_pinned': group.is_pinned,
+            'is_archived': group.is_archived,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
+            'admin': str(group.admin.id),
+            'created_at': group.created_at.isoformat()
+        }
+
+        return JsonResponse({
+            'group_data': group_data,
+        }, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def changeConvWallpaper(request):
+    user = request.user
+    if request.method == 'POST':
+        convId = request.GET.get('convId')
+        print(convId)
+        try:
+            uuid_convId = uuid.UUID(convId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            conv = Conversation.objects.get(id=uuid_convId)
+            if not conv.participants.filter(id=user.id).exists():
+                return JsonResponse({'error': 'Unauthorized !! Not Part Of the Conversation'}, status=404)
+        except Conversation.DoesNotExist:
+            return JsonResponse({'error': 'Conversation not found'}, status=404)
+        wallpaper = request.FILES.get("wallpaper")
+        wallpaper_gradient = request.POST.get("wallpaper_gradient")
+        remWall = request.POST.get('rem-wall')
+
+        if not wallpaper and  not remWall and not wallpaper_gradient:
+            return JsonResponse({'error': 'Missing fields'}, status=400)
+
+
+        if remWall and remWall == 'remove':
+            conv.wallpaper = None
+
+        if wallpaper:
+            print(wallpaper,884887878)
+            print(wallpaper.size / 1024 / 1024, 'feig')
+            uploaded = upload_large(wallpaper,resource_type='auto')
+            if (wallpaper.size / 1024 / 1024 ) > 10:
+                return JsonResponse({'error': 'Wallpaper must be less than 10 MB'}, status=400)
+            conv.wallpaper = uploaded['secure_url']
+            conv.wallpaper_gradient = ''
+        if wallpaper_gradient:
+            conv.wallpaper_gradient = wallpaper_gradient
+            conv.wallpaper = ''
+
+        conv.save()
+
+        participants = [toJson(user, user) for user in conv.participants.all()]
+
+        conv_data = {
+            'id': str(conv.id),
+            'participants': participants,
+            'is_pinned': conv.is_pinned,
+            'is_archived': conv.is_archived,
+            'wallpaper': conv.wallpaper.url if conv.wallpaper else None,
+            'wallpaper_gradient': conv.wallpaper_gradient,
+            'created_at': conv.created_at.isoformat()
+        }
+        receiver = next((u for u in participants if u['id'] != str(user.id)))
+        channel_layer = get_channel_layer()
+        chat_group_name = f"user_{receiver['id']}"
+
+        async_to_sync(channel_layer.group_send)(
+            chat_group_name,
+            {
+                'type': 'update.conversations',
+                'action': 'updated',
+                'data': conv_data
+            })
+
+
+        return JsonResponse(conv_data, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def deleteGroup(request,groupId):
+    user = request.user
+    if request.method == 'DELETE':
+        try:
+            uuid_groupId = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=uuid_groupId)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+
+        if group.members.filter(id=user.id).exists():
+            if str(user.id) != str(group.admin.id):
+                return JsonResponse({'error': 'Only Admin Can delete the group'}, status=400)
+
+            for member in group.members.all():
+                if str(member.id) == str(request.user.id):
+                    continue
+                group_data = {
+                    'id': str(groupId),
+                }
+                emitSocketMessage(member.id,'group.updated',group_data,'deleted')
+            group.delete()
+
+            Message.objects.filter(groupId=groupId).delete()
+
+            return JsonResponse({
+                'groupId': str(groupId),
+            }, status=200)
+
+        else:
+            return JsonResponse({'error': 'Unauthorized not part of the group'}, status=404)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def blockUser(request,userId):
+    user = request.user
+    if request.method == 'POST':
+        try:
+            uuid_userId = uuid.UUID(userId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid User Id'}, status=404)
+        if user.id == uuid_userId:
+            return JsonResponse({'error': "You can't block yourself"}, status=404)
+        try:
+            userToBlock = User.objects.get(id=uuid_userId)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'User not found'}, status=404)
+        if user.blocked_users.filter(id=userToBlock.id):
+            return JsonResponse({'error': 'User is already blocked'}, status=400)
+        user.friends.remove(userToBlock.id)
+        userToBlock.friends.remove(user.id)
+        userToBlock.save()
+        user.blocked_users.add(userToBlock.id)
+        user.save()
+
+        groups = Group.objects.filter(members__id=userToBlock.id)
+        for group in groups:
+            group_data = {
+                'id': str(group.id),
+                'name': group.name,
+                'is_pinned': group.is_pinned,
+                'is_archived': group.is_archived,
+                'members': [toJson(userX, userX) for userX in group.members.all()],
+                'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                'wallpaper_gradient': group.wallpaper_gradient,
+                'image': group.image.url if group.image else None,
+                'admin': str(group.admin.id),
+                'created_at': group.created_at.isoformat()
+            }
+            for member in group.members.all():
+
+                emitSocketMessage(member.id, 'group.updated', group_data, 'updated')
+
+        try:
+            receiverObj = User.objects.get(id=userId)
+            senderObj = User.objects.get(id=user.id)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'Invalid sender or receiver'}, status=404)
+
+        notification = Notification.objects.create(
+            message=f'{user.fullname} blocked you',
+            receiver=receiverObj,
+            sender=senderObj
+        )
+        recJson = toJson(receiverObj, receiverObj)
+        senJson = toJson(senderObj, senderObj)
+        notificationJson = {
+            'id': str(notification.id),
+            'message': notification.message,
+            'receiver': recJson,
+            'sender': senJson,
+            'created_at': notification.created_at.isoformat()
+        }
+        emitSocketMessage(userId, 'send.notification', {'notification': notificationJson})
+        updatedUserToBlock = toJson(userToBlock,userToBlock)
+        emitSocketMessage(userId,'user.updated.basic',updatedUserToBlock)
+        updatedUser = toJson(user,user)
+        try:
+            conversation = Conversation.objects.filter(participants=userToBlock.id).filter(participants=user.id).first()
+        except Conversation.DoesNotExist:
+            print('Conversation not found')
+        if conversation:
+            convId = conversation.id
+            emitSocketMessage(userId,'update.conversations',{'convId': str(convId)},'deleted')
+            conversation.delete()
+            return JsonResponse({'user':updatedUser,'convId':convId}, status=200)
+
+        return JsonResponse({'user':updatedUser}, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def unBlockUser(request,userId):
+    user = request.user
+    if request.method == 'POST':
+        try:
+            uuid_userId = uuid.UUID(userId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid User Id'}, status=404)
+        if user.id == uuid_userId:
+            return JsonResponse({'error': "You can't unblock yourslef"}, status=404)
+        try:
+            userToUnBlock = User.objects.get(id=uuid_userId)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'User not found'}, status=404)
+        if not user.blocked_users.filter(id=userToUnBlock.id):
+            return JsonResponse({'error': 'User unblocked already'}, status=400)
+        user.blocked_users.remove(userToUnBlock.id)
+        user.save()
+
+        groups = Group.objects.filter(members__id=userToUnBlock.id)
+        for group in groups:
+            group_data = {
+                'id': str(group.id),
+                'name': group.name,
+                'is_pinned': group.is_pinned,
+                'is_archived': group.is_archived,
+                'members': [toJson(userX, userX) for userX in group.members.all()],
+                'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                'wallpaper_gradient': group.wallpaper_gradient,
+                'image': group.image.url if group.image else None,
+                'admin': str(group.admin.id),
+                'created_at': group.created_at.isoformat()
+            }
+            for member in group.members.all():
+                emitSocketMessage(member.id, 'group.updated', group_data, 'updated')
+        try:
+            receiverObj = User.objects.get(id=userId)
+            senderObj = User.objects.get(id=user.id)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'Invalid sender or receiver'}, status=404)
+
+        notification = Notification.objects.create(
+            message=f'{user.fullname} unblocked you',
+            receiver=receiverObj,
+            sender=senderObj
+        )
+        recJson = toJson(receiverObj, receiverObj)
+        senJson = toJson(senderObj, senderObj)
+        notificationJson = {
+            'id': str(notification.id),
+            'message': notification.message,
+            'receiver': recJson,
+            'sender': senJson,
+            'created_at': notification.created_at.isoformat()
+        }
+        emitSocketMessage(userId, 'send.notification', {'notification': notificationJson})
+        updatedUser = toJson(user,user)
+
+        return JsonResponse(updatedUser, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def markMessageAsRead(request, messageId, mediaId=None):
+    user = request.user
+    if request.method == 'POST':
+        try:
+            message = Message.objects.get(id=messageId)
+        except Message.DoesNotExist:
+            return JsonResponse({'error': 'Message not found'}, status=404)
+
+        if message.groupId:
+            try:
+                group = Group.objects.get(id=message.groupId)
+            except Group.DoesNotExist:
+                # Proper return on failure to find group
+                return JsonResponse({'error': 'Group not found'}, status=404)
+            if request.user not in group.members.all():
+                return JsonResponse({'error': 'You can react only to your messages'}, status=404)
+        if message.conversationId:
+            try:
+                conversation = Conversation.objects.get(id=message.conversationId)
+            except Conversation.DoesNotExist:
+                return JsonResponse({'error': 'Conversation not found'}, status=404)
+            if request.user not in conversation.participants.all():
+                return JsonResponse({'error': 'You can react only to your messages'}, status=400)
+
+        if not mediaId:
+            try:
+                if not message.is_read:
+                    message.is_read = timezone.now()
+                    message.save()
+            except Message.DoesNotExist:
+                return JsonResponse({'error': 'Message not found'}, status=404)
+        else:
+            try:
+                media = MessageMedia.objects.get(id=mediaId)
+            except MessageMedia.DoesNotExist:
+                # Proper return on failure to find media
+                return JsonResponse({'error': 'Media not found'}, status=404)
+
+            if not media.is_read:
+                media.is_read = timezone.now()
+                media.save()
+
+        # Prepare response data
+        sender = toJson(message.sender, message.sender)
+        receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+        msg_data = {
+            'id': str(message.id),
+            'sender': sender,
+            'receiver': receiver,
+            'is_read': message.is_read.isoformat() if message.is_read else '',
+            'is_pinned': message.is_pinned,
+            'message': message.message,
+            'reactions': [
+                {
+                    'user_id': str(reaction.user_id.id),
+                    'reaction_type': reaction.reaction_type
+                }
+                for reaction in Reaction.objects.filter(message=message)
+            ],
+            'created_at': message.created_at.isoformat(),
+        }
+
+        media_items = MessageMedia.objects.filter(messageId=message.id)
+        media_list = [{
+            'id': str(m.id),
+            'media_name': m.media_name,
+            'media_type': m.media_type,
+            'is_read': m.is_read.isoformat() if m.is_read else '',
+            'is_pinned': m.is_pinned,
+            'media_file': m.media_file.url if m.media_file else None,
+            'messageId': str(m.messageId),
+            'reactions': [
+                {
+                    'user_id': str(reaction.user_id.id),
+                    'reaction_type': reaction.reaction_type
+                }
+                for reaction in Reaction.objects.filter(media=m)
+            ],
+        } for m in media_items]
+
+        msg_data['media'] = media_list
+
+        # Add conversation/group context
+        if message.conversationId:
+            msg_data['conversationId'] = str(message.conversationId)
+        elif message.groupId:
+            msg_data['groupId'] = str(group.id)
+
+        # Emit socket updates
+        if message.conversationId:
+            emitSocketMessage(message.sender.id, 'message.update', msg_data, 'updated')
+            return JsonResponse({
+                'msg_data': msg_data,
+                'receiverId':str(message.receiver.id)
+            }, status=200)
+        elif message.groupId:
+            for member in group.members.all():
+                if str(member.id) != str(user.id):
+                    emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                    return JsonResponse({
+                        'msg_data': msg_data,
+                        'groupId': str(group.id)
+                    }, status=200)
+
+        # Convert user data to normal and return
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def pinMessage(request,messageId,mediaId = None):
+    user = request.user
+    if request.method == 'POST':
+        message = Message.objects.get(id=messageId)
+        if not message:
+            return JsonResponse({'error': 'Access restricted'}, status=404)
+
+        if message.groupId:
+            try:
+                group = Group.objects.get(id=message.groupId)
+            except Group.DoesNotExist:
+                # Proper return on failure to find group
+                return JsonResponse({'error': 'Group not found'}, status=404)
+            if request.user not in group.members.all():
+                return JsonResponse({'error': 'You can react only to your messages'}, status=404)
+        if message.conversationId:
+            try:
+                conversation = Conversation.objects.get(id=message.conversationId)
+            except Conversation.DoesNotExist:
+                return JsonResponse({'error': 'Conversation not found'}, status=404)
+            if request.user not in conversation.participants.all():
+                return JsonResponse({'error': 'You can react only to your messages'}, status=400)
+
+        if not mediaId:
+            try:
+                message = Message.objects.get(id=messageId)
+                message.is_pinned = True
+                message.save()
+
+                sender = toJson(message.sender, message.sender)
+                receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+                msg_data = {
+                    'id': str(message.id),
+                    'sender': sender,
+                    'receiver': receiver,
+                    'is_read': message.is_read.isoformat() if message.is_read else '',
+                    'is_pinned': message.is_pinned,
+                    'message': message.message,
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(message=message)
+                    ],
+                    'created_at': message.created_at.isoformat(),
+                }
+
+                media_items = MessageMedia.objects.filter(messageId=message.id)
+                media_list = [{
+                    'id': str(m.id),
+                    'media_name': m.media_name,
+                    'media_type': m.media_type,
+                    'is_pinned': m.is_pinned,
+                    'is_read': m.is_read.isoformat() if m.is_read else '',
+                    'media_file': m.media_file.url if m.media_file else None,
+                    'messageId': str(m.messageId),
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(media=m)
+                    ],
+                } for m in media_items]
+
+                msg_data['media'] = media_list
+
+                if message.conversationId:
+                    msg_data['conversationId'] = str(message.conversationId)
+                elif message.groupId:
+                    msg_data['groupId'] = str(group.id)
+
+
+                    # Emit socket updates
+                if message.conversationId:
+                    if message.sender.id == request.user.id:
+                        recID = message.receiver.id
+                    else:
+                        recID = message.sender.id
+                    emitSocketMessage(recID, 'message.update', msg_data, 'updated')
+                    return JsonResponse({
+                        'msg_data': msg_data,
+                        'receiverId': str(recID)
+                    }, status=200)
+                elif message.groupId:
+                    for member in group.members.all():
+                        if str(member.id) != str(user.id):
+                            emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                    return JsonResponse({
+                        'msg_data': msg_data,
+                        'groupId': str(group.id)
+                    }, status=200)
+
+            except Message.DoesNotExist:
+                return JsonResponse({'error': 'Message not found'}, status=404)
+        else:
+            try:
+                media = MessageMedia.objects.get(id=mediaId)
+                media.is_pinned = True
+                media.save()
+
+                sender = toJson(message.sender, message.sender)
+                receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+                msg_data = {
+                    'id': str(message.id),
+                    'sender': sender,
+                    'receiver': receiver,
+                    'is_read': message.is_read.isoformat() if message.is_read else '',
+                    'is_pinned': message.is_pinned,
+                    'message': message.message,
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(message=message)
+                    ],
+                    'created_at': message.created_at.isoformat(),
+                }
+
+                media_items = MessageMedia.objects.filter(messageId=message.id)
+                media_list = [{
+                    'id': str(m.id),
+                    'media_name': m.media_name,
+                    'media_type': m.media_type,
+                    'is_pinned': m.is_pinned,
+                    'is_read': m.is_read.isoformat() if m.is_read else '',
+                    'media_file': m.media_file.url if m.media_file else None,
+                    'messageId': str(m.messageId),
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(media=m)
+                    ],
+                } for m in media_items]
+
+                msg_data['media'] = media_list
+
+
+
+                if message.conversationId:
+                    msg_data['conversationId'] = str(message.conversationId)
+                elif message.groupId:
+                    msg_data['groupId'] = str(group.id)
+
+                    # Emit socket updates
+                if message.conversationId:
+                    if message.sender.id == request.user.id:
+                        recID = message.receiver.id
+                    else:
+                        recID = message.sender.id
+                    emitSocketMessage(recID, 'message.update', msg_data, 'updated')
+                    return JsonResponse({
+                        'msg_data': msg_data,
+                        'receiverId': str(recID)
+                    }, status=200)
+                elif message.groupId:
+                    for member in group.members.all():
+                        if str(member.id) != str(user.id):
+                            emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                            return JsonResponse({
+                                'msg_data': msg_data,
+                                'groupId': str(group.id)
+                            }, status=200)
+
+            except MessageMedia.DoesNotExist:
+                return JsonResponse({'error': 'Media not found'}, status=404)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def unPinMessage(request,messageId,mediaId = None):
+    user = request.user
+    if request.method == 'POST':
+        message = Message.objects.get(id=messageId)
+        if not message:
+            return JsonResponse({'error': 'Access restricted'}, status=404)
+
+        if message.groupId:
+            try:
+                group = Group.objects.get(id=message.groupId)
+            except Group.DoesNotExist:
+                # Proper return on failure to find group
+                return JsonResponse({'error': 'Group not found'}, status=404)
+            if request.user not in group.members.all():
+                return JsonResponse({'error': 'You can react only to your messages'}, status=404)
+        if message.conversationId:
+            try:
+                conversation = Conversation.objects.get(id=message.conversationId)
+            except Conversation.DoesNotExist:
+                return JsonResponse({'error': 'Conversation not found'}, status=404)
+            if request.user not in conversation.participants.all():
+                return JsonResponse({'error': 'You can react only to your messages'}, status=400)
+
+        if not mediaId:
+            try:
+                message = Message.objects.get(id=messageId)
+                message.is_pinned = False
+                message.save()
+
+                sender = toJson(message.sender, message.sender)
+                receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+                msg_data = {
+                    'id': str(message.id),
+                    'sender': sender,
+                    'receiver': receiver,
+                    'is_read': message.is_read.isoformat() if message.is_read else '',
+                    'is_pinned': message.is_pinned,
+                    'message': message.message,
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(message=message)
+                    ],
+                    'created_at': message.created_at.isoformat(),
+                }
+
+                media_items = MessageMedia.objects.filter(messageId=message.id)
+                media_list = [{
+                    'id': str(m.id),
+                    'media_name': m.media_name,
+                    'media_type': m.media_type,
+                    'is_pinned': m.is_pinned,
+                    'is_read': m.is_read.isoformat() if m.is_read else '',
+                    'media_file': m.media_file.url if m.media_file else None,
+                    'messageId': str(m.messageId),
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(media=m)
+                    ],
+                } for m in media_items]
+
+                msg_data['media'] = media_list
+
+                if message.conversationId:
+                    msg_data['conversationId'] = str(message.conversationId)
+                elif message.groupId:
+                    msg_data['groupId'] = str(group.id)
+
+
+                    # Emit socket updates
+                if message.conversationId:
+                    if message.sender.id == request.user.id:
+                        recID = message.receiver.id
+                    else:
+                        recID = message.sender.id
+                    emitSocketMessage(recID, 'message.update', msg_data, 'updated')
+                    return JsonResponse({
+                        'msg_data': msg_data,
+                        'receiverId': str(recID)
+                    }, status=200)
+                elif message.groupId:
+                    for member in group.members.all():
+                        if str(member.id) != str(user.id):
+                            emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                            
+                    return JsonResponse({
+                        'msg_data': msg_data,
+                        'groupId': str(group.id)
+                    }, status=200)
+            except Message.DoesNotExist:
+                return JsonResponse({'error': 'Message not found'}, status=404)
+        else:
+            try:
+                media = MessageMedia.objects.get(id=mediaId)
+                media.is_pinned = False
+                media.save()
+
+                sender = toJson(message.sender, message.sender)
+                receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+                msg_data = {
+                    'id': str(message.id),
+                    'sender': sender,
+                    'receiver': receiver,
+                    'is_read': message.is_read.isoformat() if message.is_read else '',
+                    'is_pinned': message.is_pinned,
+                    'message': message.message,
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(message=message)
+                    ],
+                    'created_at': message.created_at.isoformat(),
+                }
+
+                media_items = MessageMedia.objects.filter(messageId=message.id)
+                media_list = [{
+                    'id': str(m.id),
+                    'media_name': m.media_name,
+                    'media_type': m.media_type,
+                    'is_pinned': m.is_pinned,
+                    'is_read': m.is_read.isoformat() if m.is_read else '',
+                    'media_file': m.media_file.url if m.media_file else None,
+                    'messageId': str(m.messageId),
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(media=m)
+                    ],
+                } for m in media_items]
+
+                msg_data['media'] = media_list
+
+
+
+                if message.conversationId:
+                    msg_data['conversationId'] = str(message.conversationId)
+                elif message.groupId:
+                    msg_data['groupId'] = str(group.id)
+
+                    # Emit socket updates
+                if message.conversationId:
+                    if message.sender.id == request.user.id:
+                        recID = message.receiver.id
+                    else:
+                        recID = message.sender.id
+                    emitSocketMessage(recID, 'message.update', msg_data, 'updated')
+                    return JsonResponse({
+                        'msg_data': msg_data,
+                        'receiverId': str(recID)
+                    }, status=200)
+                elif message.groupId:
+                    for member in group.members.all():
+                        if str(member.id) != str(user.id):
+                            emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+                            return JsonResponse({
+                                'msg_data': msg_data,
+                                'groupId': str(group.id)
+                            }, status=200)
+
+            except MessageMedia.DoesNotExist:
+                return JsonResponse({'error': 'Media not found'}, status=404)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+
+
+def leaveGroup(request,groupId):
+    user = request.user
+    if request.method == 'POST':
+        try:
+            groud_uuid = uuid.UUID(groupId)
+        except ValueError:
+            return JsonResponse({'error': 'Invalid Group Id'}, status=404)
+        try:
+            group = Group.objects.get(id=groud_uuid)
+        except Group.DoesNotExist:
+            return JsonResponse({'error': 'Group not found'}, status=404)
+        list_mem = list(group.members.all())
+        if len(list_mem)  == 1:
+            for member in group.members.all():
+                if str(member.id) == str(request.user.id):
+                    continue
+                group_data = {
+                    'id': str(group.id),
+                }
+                emitSocketMessage(member.id,'group.updated',group_data,'deleted')
+
+            group.delete()
+            return JsonResponse({'groupId':groupId}, status=200)
+
+        if(user.id == group.admin.id):
+            group.members.remove(user)
+            remaining_members = list(group.members.all())
+            randomMember = random.choice(remaining_members)
+            group.admin = randomMember
+            group.save()
+
+            for member in group.members.all():
+                if str(member.id) == str(request.user.id):
+                    continue
+                group_data = {
+                    'id': str(group.id),
+                    'name': group.name,
+                    'is_pinned': group.is_pinned,
+                    'is_archived': group.is_archived,
+                    'members': [toJson(userX, userX) for userX in group.members.all()],
+                    'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                    'wallpaper_gradient': group.wallpaper_gradient,
+                    'image': group.image.url if group.image else None,
+                    'admin': str(group.admin.id),
+                    'created_at': group.created_at.isoformat()
+                }
+                emitSocketMessage(member.id,'group.updated',group_data,'updated')
+
+            return JsonResponse({'groupId':groupId}, status=200)
+
+        if group.members.filter(id=user.id).exists():
+            group.members.remove(user)
+            group.save()
+
+
+            for member in group.members.all():
+                if str(member.id) == str(request.user.id):
+                    continue
+                group_data = {
+                    'id': str(group.id),
+                    'name': group.name,
+                    'is_pinned': group.is_pinned,
+                    'is_archived': group.is_archived,
+                    'members': [toJson(userX, userX) for userX in group.members.all()],
+                    'wallpaper': group.wallpaper.url if group.wallpaper else None,
+                    'wallpaper_gradient': group.wallpaper_gradient,
+                    'image': group.image.url if group.image else None,
+                    'admin': str(group.admin.id),
+                    'created_at': group.created_at.isoformat()
+                }
+                emitSocketMessage(member.id, 'group.updated', group_data, 'updated')
+
+            return JsonResponse({'groupId': groupId}, status=200)
+        else:
+            return JsonResponse({'error': 'User  not in group'}, status=404)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def addFriend(request,userId):
+    user = request.user
+    if request.method == 'POST':
+        try:
+            userX = User.objects.get(id=userId)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'User not found'}, status=404)
+
+        if userX in user.blocked_users.all():
+            return JsonResponse({'error': 'Cannot add blocked user as friend'}, status=400)
+        if user in userX.blocked_users.all():
+            return JsonResponse({'error': 'Cannot add friend (User blocked you!!)'}, status=400)
+        if userX in user.friends.all():
+            return JsonResponse({'error':'User already added as friend'}, status=400)
+
+        user.friends.add(userX)
+        user.save()
+
+        try:
+            receiverObj = User.objects.get(id=userId)
+            senderObj = User.objects.get(id=user.id)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'Invalid sender or receiver'}, status=404)
+
+        conversation = Conversation.objects.filter(participants=user).filter(participants=userX).first()
+        if not conversation:
+            conversation = Conversation.objects.create()
+            conversation.participants.add(userX, user)
+            conversation.save()
+            participants = [toJson(user, user) for user in conversation.participants.all()]
+            conv_data = {
+                'id': str(conversation.id),
+                'participants': participants,
+                'is_pinned': conversation.is_pinned,
+                'is_archived': conversation.is_archived,
+                'wallpaper': conversation.wallpaper.url if conversation.wallpaper else None,
+                'wallpaper_gradient': conversation.wallpaper_gradient,
+                'created_at': conversation.created_at.isoformat()
+            }
+            emitSocketMessage(userId, 'update.conversations', conv_data, 'created')
+
+            notification = Notification.objects.create(
+                message=f'{user.fullname} added you as friend',
+                receiver=receiverObj,
+                sender=senderObj,
+            )
+            recJson = toJson(receiverObj, receiverObj)
+            senJson = toJson(senderObj, senderObj)
+            notificationJson = {
+                'id': str(notification.id),
+                'message': notification.message,
+                'receiver': recJson,
+                'sender': senJson,
+                'created_at': notification.created_at.isoformat()
+            }
+
+            if userId != request.user.id:
+                emitSocketMessage(userId, 'send.notification', {'notification': notificationJson})
+            updatedUser = toJson(user, user)
+
+            return JsonResponse({'user': updatedUser, 'conv_data': conv_data},status=200)
+
+
+
+        notification = Notification.objects.create(
+            message=f'{user.fullname} added you as friend',
+            receiver=receiverObj,
+            sender=senderObj,
+        )
+        recJson = toJson(receiverObj, receiverObj)
+        senJson = toJson(senderObj, senderObj)
+        notificationJson = {
+            'id': str(notification.id),
+            'message': notification.message,
+            'receiver': recJson,
+            'sender': senJson,
+            'created_at': notification.created_at.isoformat()
+        }
+
+        if userId != request.user.id:
+            emitSocketMessage(userId, 'send.notification', {'notification': notificationJson})
+        updatedUser = toJson(user, user)
+        data =  {'user': updatedUser}
+        return JsonResponse(data, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def removeFriend(request,userId):
+    user = request.user
+    if request.method == 'POST':
+        try:
+            userX = User.objects.get(id=userId)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'User not found'}, status=404)
+
+        if  userX not in user.friends.all():
+            return JsonResponse({'error':'User is not your friend to remove!!'}, status=400)
+
+        user.friends.remove(userX)
+        user.save()
+        try:
+            receiverObj = User.objects.get(id=userId)
+            senderObj = User.objects.get(id=user.id)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'Invalid sender or receiver'}, status=404)
+
+        notification = Notification.objects.create(
+            message=f'{user.fullname} removed you from  friends',
+            receiver=receiverObj,
+            sender=senderObj
+        )
+        recJson = toJson(receiverObj, receiverObj)
+        senJson = toJson(senderObj, senderObj)
+        notificationJson = {
+            'id': str(notification.id),
+            'message': notification.message,
+            'receiver': recJson,
+            'sender': senJson,
+            'created_at': notification.created_at.isoformat()
+        }
+
+        if userId != request.user.id:
+            emitSocketMessage(userId, 'send.notification', {'notification': notificationJson})
+
+        updatedUser = toJson(user, user)
+
+        return JsonResponse({'user':updatedUser}, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def getLinkDetails(request):
+    link = request.GET.get('link')
+    if request.method != 'GET':
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+    try:
+        response = requests.get(link)
+        soup = BeautifulSoup(response.content, 'html.parser')
+
+        title = soup.title.string if soup.title else 'No Title Found'
+
+        icon = None
+        icon_link = soup.find('link', rel='icon')
+        if icon_link and icon_link.get('href'):
+            icon = icon_link.get('href')
+        elif soup.find('link', rel='shortcut icon'):
+            icon = soup.find('link', rel='shortcut icon')['href']
+
+        if icon and not icon.startswith('http'):
+            icon = urljoin(link, icon)
+
+        return JsonResponse({
+            'title': title,
+            'icon': icon,
+            'url': link
+        }, status=200)
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+def getGroupById(request,groupId):
+    if request.method != 'GET':
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+    try:
+        uuid_groupId = uuid.UUID(groupId)
+    except ValueError:
+        return JsonResponse({'error': 'Invalid groupId'}, status=400)
+    try:
+        group = Group.objects.get(id=uuid_groupId)
+    except Group.DoesNotExist:
+        return JsonResponse({'error': 'Group not found'}, status=404)
+
+    group_data = {
+        'id': str(group.id),
+        'name': group.name,
+        'is_pinned': group.is_pinned,
+        'is_archived': group.is_archived,
+        'members': [toJson(userX, userX) for userX in group.members.all()],
+        'wallpaper': group.wallpaper.url if group.wallpaper else None,
+        'wallpaper_gradient': group.wallpaper_gradient,
+        'image': group.image.url if group.image else None,
+        'admin': str(group.admin.id),
+        'created_at': group.created_at.isoformat()
+    }
+    return JsonResponse(group_data,status=200)
+
+
+def getConversationById(request, convId):
+    if request.method != 'GET':
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+    try:
+        uuid_convId = uuid.UUID(convId)
+    except ValueError:
+        return JsonResponse({'error': 'Invalid groupId'}, status=400)
+    try:
+        conv = Conversation.objects.get(id=uuid_convId)
+    except Conversation.DoesNotExist:
+        return JsonResponse({'error': 'Conversation not found'}, status=404)
+
+    participants = [toJson(user, user) for user in conv.participants.all()]
+    conv_data = {
+        'id': str(conv.id),
+        'participants': participants,
+        'is_pinned': conv.is_pinned,
+        'is_archived': conv.is_archived,
+        'wallpaper': conv.wallpaper.url if conv.wallpaper else None,
+        'wallpaper_gradient': conv.wallpaper_gradient,
+        'created_at': conv.created_at.isoformat()
+    }
+    return JsonResponse(conv_data, status=200)
+

@@ -1,0 +1,315 @@
+import { createContext, useContext, useEffect, useState, useRef } from "react";
+import { useAuthContext } from "./useAuthContext.jsx";
+
+export const SocketContext = createContext();
+
+export const useSocketContext = () => useContext(SocketContext);
+
+export const SocketContextProvider = ({ children }) => {
+    const { authUser, setAuthUser } = useAuthContext();
+    const [onlineUsers, setOnlineUsers] = useState([]);
+    const [socket,setSocket] = useState(null)
+    const [isConnected, setIsConnected] = useState(false);
+    const isInitializing = useRef(false);
+
+    useEffect(() => {
+        // Check if we have an authenticated user
+        if (!authUser?.user?.id) {
+            if (socket) {
+                setSocket(null)
+                setIsConnected(false);
+            }
+            return;
+        }
+
+        // Prevent multiple connections if already initializing or connected
+        if (isInitializing.current || socket) {
+            return;
+        }
+
+        isInitializing.current = true;
+
+        const initializeWebSocket = () => {
+            try {
+                const wsUrl = `ws://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`;
+                const newSocket = new WebSocket(wsUrl);
+
+                newSocket.onopen = () => {
+                    console.log("WebSocket connected successfully");
+                    setSocket(newSocket)
+                    setIsConnected(true);
+                    isInitializing.current = false;
+                };
+
+                newSocket.onerror = (error) => {
+                    console.error("WebSocket error:", error);
+                    setIsConnected(false);
+                    isInitializing.current = false;
+                };
+
+                newSocket.onclose = () => {
+                    console.log("WebSocket disconnected");
+                    if (socket === newSocket) {
+                        setSocket(null)
+                        setIsConnected(false);
+                    }
+                    isInitializing.current = false;
+                };
+
+                // Listen to incoming WebSocket messages
+                newSocket.onmessage = (event) => {
+                    try {
+                        const message = JSON.parse(event.data);
+                        console.log("WebSocket message received:", message);
+
+                        if (message.event === 'onlineUsers') {
+                            setOnlineUsers(message.onlineUsers)
+                        }
+                             else if (message.event === 'userUpdated'){
+                        console.log(message.user_data)
+                        setAuthUser(prev => ({user:message.user_data,access_token: prev.access_token}))
+                        localStorage.setItem('user',JSON.stringify({user:message.user_data,access_token: authUser.access_token}))
+                    }
+
+
+                    } catch (error) {
+                        console.error("Error processing WebSocket message:", error);
+                    }
+                };
+
+            } catch (error) {
+                console.error("WebSocket initialization error:", error);
+                isInitializing.current = false;
+            }
+        };
+
+        initializeWebSocket();
+
+        return () => {
+            if (socket) {
+                setSocket(null)
+                setIsConnected(false);
+            }
+        };
+    }, [authUser?.user?.id]); // This effect will run when the `authUser` changes (i.e., when logged in)
+
+    // FORR MEE NOT TO GET ANGRY AGAIN REMEMBER IF AUTHUSER DOESNT WORK USE LOCALSTORAGE THEN WE WILL FIX ITTT !!!!!!!!!!!
+
+    useEffect(() => {
+
+        if (socket) {
+            socket.onmessage = (event) => {
+                try {
+                    const message = JSON.parse(event.data);
+                    console.log("WebSocket message received:", message);
+                    if (message.event === 'messageUpdated') {
+                        let user = JSON.parse(localStorage.getItem('user'))
+                        const {message:msg_data,action} = message
+                        if (action === 'created'){
+                            setAuthUser((prevAuthUser) => {
+                                const messageType = msg_data?.receiver?.id ? 'conv_messages' : 'group_messages';
+
+                                const updatedMessages = [...prevAuthUser.user[messageType], msg_data];
+                                const updatedUser = {
+                                    ...prevAuthUser.user,
+                                    [messageType]: updatedMessages,
+                                };
+
+                                if (JSON.stringify(updatedMessages) !== JSON.stringify(prevAuthUser.user[messageType])) {
+                                    const fullAuth = {
+                                        access_token: prevAuthUser.access_token,
+                                        user: updatedUser,
+                                    };
+
+                                    localStorage.setItem('user', JSON.stringify(fullAuth));
+                                    return fullAuth;
+                                }
+
+                                return prevAuthUser; // No update if nothing changed
+                            });
+                        }
+                        else if (action === 'updated'){
+                            // setTimeout(() => {
+                                const msg_type = msg_data.receiver?.id? 'conv_messages':'group_messages'
+                            let messages = user.user[msg_type]
+                                console.log(messages,'tyul')
+                            const updatedMessages = messages.map((msg) => msg.id.toString() === msg_data.id.toString()? msg_data : msg)
+                                console.log(updatedMessages,'ujex')
+                            const updatedUser = {...authUser.user,[msg_type]:updatedMessages}
+                            localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token: authUser.access_token}))
+                            setAuthUser(prev => ({user:updatedUser,access_token: prev.access_token}))
+                            // },3000)
+                        }
+                        else if (action === 'deleted'){
+                            const msg_type = msg_data.receiverId? 'conv_messages':'group_messages'
+                            let messages = user.user[msg_type]
+                            const updatedMessages = messages.filter((msg) => msg.id != msg_data.messageId)
+                            const updatedUser = {...authUser.user,[msg_type]:updatedMessages}
+                            localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token: authUser.access_token}))
+                            setAuthUser(prev => ({user:updatedUser,access_token: prev.access_token}))
+                        }
+                    }
+                    else if (message.event === 'userUpdated'){
+                        console.log(message.user_data)
+                        setAuthUser(prev => ({user:message.user_data,access_token: prev.access_token}))
+                        localStorage.setItem('user',JSON.stringify({user:message.user_data,access_token: authUser.access_token}))
+                    }
+                    else if (message.event === 'onlineUsers') {
+                          setOnlineUsers(message.onlineUsers)
+                        }
+                    else if (message.event === 'receiveNotification'){
+                        setAuthUser((prevAuthUser) => {
+
+                                const updatedNotifications = [...prevAuthUser.user.notifications, message.notification];
+                                const updatedUser = {
+                                    ...prevAuthUser.user,
+                                   notifications : updatedNotifications,
+                                };
+
+                                if (prevAuthUser.user.notifications.filter(not => not.id == message.notification.id)?.length == 0) {
+                                    const fullAuth = {
+                                        access_token: prevAuthUser.access_token,
+                                        user: updatedUser,
+                                    };
+
+                                    localStorage.setItem('user', JSON.stringify(fullAuth));
+                                    return fullAuth;
+                                }
+
+                                return prevAuthUser; // No update if nothing changed
+                            });
+                    }
+                    else if (message.event === 'updateConversation'){
+                        try {
+                            let user = JSON.parse(localStorage.getItem('user'))
+                            const { conv_data: conv, action } = message;
+                            if (action === 'deleted'){
+                                if (conv.convId){
+                                let convs = user.user.conversations.filter((convX) => convX.id != conv.convId)
+                                  const updatedUser = {
+                                    ...user.user,
+                                    conversations: convs
+                                }
+                                localStorage.setItem('user', JSON.stringify({
+                                    user: updatedUser,
+                                    access_token: authUser.access_token
+                                }))
+                                setAuthUser({user: updatedUser, access_token: authUser.access_token})
+                                }
+                            }
+                            else if (action === 'updated'){
+                                let convs = authUser.user.conversations
+                                let updatedConvs = convs.map((convX) => convX.id === conv.id ? conv:convX)
+                                const updatedUser = {
+                                    ...authUser.user,
+                                    conversations: updatedConvs
+                                }
+                                localStorage.setItem('user', JSON.stringify({
+                                    user: updatedUser,
+                                    access_token: authUser.access_token
+                                }))
+                                setAuthUser({user: updatedUser, access_token: authUser.access_token})
+                            }
+                            else if (action === 'created') {
+                                const updatedUser = {
+                                    ...user.user,
+                                    conversations: [
+                                        ...user.user.conversations.filter((convX) => convX.id !== conv.id), // Remove any existing conv with the same id
+                                        conv, // Add the new conversation
+                                    ],
+                                };
+
+                                localStorage.setItem('user', JSON.stringify({
+                                    user: updatedUser,
+                                    access_token: authUser.access_token,
+                                }));
+
+                                setAuthUser({ user: updatedUser, access_token: authUser.access_token });
+                            }
+
+                        }catch (e) {
+                            console.log(e)
+                        }
+                    }
+                    else if (message.event === 'groupUpdated') {
+                    try {
+                        const { group_data: group, action } = message;
+                                let user = JSON.parse(localStorage.getItem('user'))
+
+                        const currentUser = user?.user
+                        let updatedGroups;
+
+                        switch (action) {
+                            case 'created':
+                                console.log('Group created event',authUser.user.groups);
+                                const groupExists = currentUser.groups.some(g => g.id.toString() === group.id.toString());
+                                if (!groupExists) {
+                                    updatedGroups = [...currentUser.groups, group];
+                                } else {
+                                    console.warn('Group already exists in user groups:', group.id);
+                                    updatedGroups = currentUser.groups; // No change needed
+                                }
+                                break;
+
+                            case 'updated':
+                                console.log('Group updated event');
+                                updatedGroups = currentUser.groups.map(groupX =>
+                                    groupX.id.toString() === group.id.toString() ? group : groupX
+                                );
+                                break;
+
+                            case 'deleted':
+                                console.log('Group deleted event',authUser.user.groups);
+                                updatedGroups = currentUser.groups.filter(
+                                    groupX => groupX.id.toString() !== group.id.toString()
+                                );
+                                break;
+
+                            default:
+                                console.error('Unknown group action:', action);
+                                return;
+                        }
+
+                        // Only proceed if groups were modified
+                        if (updatedGroups) {
+                            console.log('Updated groups:', updatedGroups);
+                            const updatedUser = { ...currentUser, groups: updatedGroups };
+
+                            // Update state and storage
+                            const updatedAuth = {
+                                user: updatedUser,
+                                access_token: authUser.access_token
+                            };
+
+                            localStorage.setItem('user', JSON.stringify(updatedAuth));
+                            setAuthUser(updatedAuth);
+                        }
+
+                    } catch (error) {
+                        console.error('Error processing group update:', error);
+                    }
+                }
+                    else if (message.event === 'userUpdatedBasic'){
+                        let user = JSON.parse(localStorage.getItem('user'))
+                        let userX = message.user_data_basic
+                        let updatedUser = {...user.user,...userX}
+                        setAuthUser((prev) => ({user:updatedUser,access_token:prev.access_token}))
+                        localStorage.setItem(JSON.stringify({user:updatedUser,access_token:prev.access_token}))
+                    }
+                } catch (error) {
+                    console.error("Error processing WebSocket message:", error);
+                }
+            }
+        }
+    }, [socket]); // Trigger this useEffect every time the socket changes
+
+    return (
+        <SocketContext.Provider value={{
+            socket,
+            onlineUsers,
+            isConnected,
+        }}>
+            {children}
+        </SocketContext.Provider>
+    );
+};

@@ -1,0 +1,149 @@
+import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
+import { Button } from "@/components/ui/button.tsx";
+import { Input } from "@/components/ui/input.tsx";
+import { ScrollArea } from "@/components/ui/scroll-area.tsx";
+import {Search, Archive as ArchiveIcon, RotateCcw, Trash2, Loader2} from "lucide-react";
+import {useEffect, useState} from "react";
+import {useAuthContext} from "../../context/useAuthContext.jsx";
+import GroupAndChatDisplay from "../../components/util-components/GroupAndChatDisplay.jsx";
+import useRestoreConversationsAndGroups from "../../hooks/USER/GROUP/useRestoreConversationsAndGroups.jsx";
+import useDeleteConversationsAndGroups from "../../hooks/USER/GROUP/useDeleteConversationsAndGroups.jsx";
+
+function Archive() {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [archivedChats,setArchivedChats] = useState([])
+  const {authUser} = useAuthContext()
+  const [selectedItems,setSelectedItems] = useState([])
+
+      const handleChatToggle = (id,type) => {
+        console.log(id,type,8)
+        setSelectedItems(prev =>
+            prev.find(chat => chat.id === id)
+                ? prev.filter(chat => chat.id !== id)
+                : [...prev,{id,type}]
+        );
+    };
+
+
+  useEffect(() => {
+    const getChats = () => {
+      const user = JSON.parse(localStorage.getItem('user'))
+      let archivedConvs = user.user.conversations?.filter((c) => c.is_archived.includes(authUser.user.id))
+       const filteredChats = archivedConvs?.filter(chat => {
+         let user = chat.participants.find(ptc => ptc?.id?.toString() !== authUser.user.id.toString())
+         return user.fullname.toLowerCase().startsWith(searchQuery.toLowerCase())
+       })
+      let archivedGroups = user.user.groups?.filter((c) => c.is_archived.includes(authUser.user.id))
+       const filteredGroups = archivedGroups?.filter(gc => {
+         return gc.name.toLowerCase().startsWith(searchQuery.toLowerCase())
+       })
+      setArchivedChats([...filteredChats,...filteredGroups])
+    }
+    getChats()
+  }, [authUser,searchQuery]);
+
+  const clearSelection = () => {
+    setSelectedItems([])
+  }
+  const selectAll = () => {
+    let items = archivedChats.map((a) => a.id)
+    setSelectedItems(items)
+  }
+  const {restoreAll,loadingRestore} = useRestoreConversationsAndGroups()
+  const handleRestoreAll = async () => {
+    await restoreAll(selectedItems)
+  }
+  const  {deleteAll,loadingDelete} = useDeleteConversationsAndGroups()
+    const handleDeleteAll = async () => {
+    await deleteAll(selectedItems)
+  }
+
+  return (
+    <div className="flex h-screen bg-background">
+      <NavigationSidebar />
+      
+      <div className="flex-1 flex flex-col">
+        {/* Header */}
+        <div className="border-b border-border p-6 bg-card">
+          <div className="flex items-center gap-3 mb-4">
+            <ArchiveIcon className="w-6 h-6 text-primary" />
+            <h1 className="text-2xl font-semibold text-foreground">Archived Chats</h1>
+          </div>
+
+
+          {/* Search */}
+          <div className="relative mb-4">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
+            <Input
+              placeholder="Search archived chats..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+
+
+          <div className={'w-full h-fit flex flex-col md:flex-row md:items-center md:justify-between gap-4'}>
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button variant="outline" size="sm" onClick={selectAll}>
+                Select All
+              </Button>
+              <Button variant="outline" size="sm" onClick={clearSelection}>
+                Clear Selection
+              </Button>
+            </div>
+            {selectedItems.length > 0 && (
+              <div className="flex items-center gap-2 flex-wrap">
+                {loadingRestore ? <Button variant="outline" size="sm">
+                  <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
+                  <span className="hidden ">Unarchiving Chats...</span>
+                </Button>: <Button variant="outline" size="sm" onClick={handleRestoreAll} className="flex-1 md:flex-none">
+                  <RotateCcw className="w-4 h-4 mr-1 md:mr-2" />
+                  <span className="hidden sm:inline">Unarchive</span>
+                  <span className="sm:hidden">Restore</span> ({selectedItems.length})
+                </Button>}
+                {loadingDelete ?<Button variant="outline" size="sm"  className="flex-1 md:flex-none">
+                  <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
+                  Deleting Chats...
+                </Button> : <Button variant="outline" size="sm" onClick={handleDeleteAll} className="flex-1 md:flex-none">
+                  <Trash2 className="w-4 h-4 mr-1 md:mr-2" />
+                  Delete
+                </Button>}
+                <Button variant="ghost" size="sm" onClick={clearSelection}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Info */}
+          <p className="text-sm text-muted-foreground mt-4">
+            {archivedChats.length} archived chat{archivedChats.length !== 1 ? 's' : ''}
+          </p>
+        </div>
+
+        {/* Archived Chats List */}
+        <ScrollArea className="flex-1">
+          <div className="p-6">
+            {archivedChats.length === 0 ? (
+              <div className="text-center text-muted-foreground py-12">
+                <ArchiveIcon className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                <p>No archived chats found</p>
+                {searchQuery && (
+                  <p className="text-sm mt-2">Try adjusting your search terms</p>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {archivedChats.map((chat) => (
+                  <GroupAndChatDisplay key={chat.id} handleChatToggle={handleChatToggle} selectedItems={selectedItems} group={chat.admin ? chat : null} conversation={!chat.admin ? chat:null}/>
+                ))}
+              </div>
+            )}
+          </div>
+        </ScrollArea>
+      </div>
+    </div>
+  );
+}
+export default Archive

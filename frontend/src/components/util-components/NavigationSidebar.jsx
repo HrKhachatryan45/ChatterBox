@@ -1,0 +1,69 @@
+import { Home, MessageSquare, Users, Settings, Phone, Search, Bell, Archive } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useNavigate, useLocation } from "react-router-dom";
+import {useAuthContext} from "../../context/useAuthContext.jsx";
+import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar";
+
+
+
+const navItems = [
+  { icon: Home, label: "Home", path: "/" },
+  { icon: MessageSquare, label: "Messages", path: "/chat" },
+  { icon: Users, label: "Contacts", path: "/contacts" },
+  { icon: Phone, label: "Calls", path: "/calls" },
+  { icon: Bell, label: "Notifications", path: "/notifications" },
+  { icon: Archive, label: "Archive", path: "/archive" },
+  { icon: Search, label: "Search", path: "/search" },
+  { icon: Settings, label: "Settings", path: "/settings" }
+];
+
+function NavigationSidebar() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const {authUser} = useAuthContext()
+
+  return (
+    <div className="w-16 h-full bg-primary border-r border-primary/20 flex flex-col items-center py-4">
+      {/* App Logo */}
+      <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center mb-6">
+        <MessageSquare className="w-5 h-5 text-white" />
+      </div>
+
+      {/* Navigation Items */}
+      <div className="flex flex-col gap-3 flex-1">
+        {navItems.map((item) => (
+          <Button
+            key={item.label}
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate(item.path)}
+            className={`
+              w-10 h-10 p-0 rounded-xl transition-all duration-200 group relative
+              ${location.pathname === item.path 
+                ? 'bg-white/20 text-white' 
+                : 'text-white/60 hover:text-white hover:bg-white/10'
+              }
+            `}
+            title={item.label}
+          >
+            <item.icon className="w-5 h-5" />
+            
+            {/* Tooltip */}
+            <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
+              {item.label}
+            </div>
+          </Button>
+        ))}
+      </div>
+
+      {/* User Avatar at bottom */}
+      <div className="mt-auto">
+         <Avatar className="w-8 h-8 cursor-pointer" onClick={() => navigate('/profile/'+authUser.user.id)}>
+                <AvatarImage src={authUser.user.profile_pic} />
+                <AvatarFallback className="bg-accent text-accent-foreground text-xs">{authUser.user.fullname[0]}</AvatarFallback>
+         </Avatar>
+      </div>
+    </div>
+  );
+}
+export default NavigationSidebar
