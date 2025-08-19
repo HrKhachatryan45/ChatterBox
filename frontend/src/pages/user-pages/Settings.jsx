@@ -1,11 +1,11 @@
 import { useState } from "react";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.tsx";
-import { Button } from "@/components/ui/button.tsx";
-import { Input } from "@/components/ui/input.tsx";
-import { Label } from "@/components/ui/label.tsx";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Input } from "@/components/ui/input.jsx";
+import { Label } from "@/components/ui/label.jsx";
 import { Switch } from "@/components/ui/switch.tsx";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select.tsx";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select.jsx";
 import { Separator } from "@/components/ui/separator.tsx";
 import { ScrollArea } from "@/components/ui/scroll-area.tsx";
 import { Bell, Lock, Palette, Globe, Shield, User, Moon, Sun, Camera, HelpCircle, LogOut } from "lucide-react";
@@ -304,7 +304,7 @@ const settingsMenuItems = [
                 About ChatterBox
               </Button>
               <Separator />
-              <Button variant="destructive" className="w-full">
+              <Button onClick={() => localStorage.removeItem('user')} variant="destructive" className="w-full">
                 <LogOut className="w-4 h-4 mr-2" />
                 Sign Out
               </Button>

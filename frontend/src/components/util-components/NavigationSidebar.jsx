@@ -2,7 +2,7 @@ import { Home, MessageSquare, Users, Settings, Phone, Search, Bell, Archive } fr
 import { Button } from "@/components/ui/button";
 import { useNavigate, useLocation } from "react-router-dom";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
-import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar";
+import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar.jsx";
 
 
 
@@ -25,9 +25,8 @@ function NavigationSidebar() {
   return (
     <div className="w-16 h-full bg-primary border-r border-primary/20 flex flex-col items-center py-4">
       {/* App Logo */}
-      <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center mb-6">
-        <MessageSquare className="w-5 h-5 text-white" />
-      </div>
+       <img src={'/images/icon-bright.svg'} className={'w-8 h-8  lg:w-10 lg:h-10 mb-6'}/>
+
 
       {/* Navigation Items */}
       <div className="flex flex-col gap-3 flex-1">
@@ -49,7 +48,7 @@ function NavigationSidebar() {
             <item.icon className="w-5 h-5" />
             
             {/* Tooltip */}
-            <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-50">
+            <div className="absolute left-full ml-2 px-2 py-1 bg-gray-900 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-[999]">
               {item.label}
             </div>
           </Button>

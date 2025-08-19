@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {Edit, Upload, Image, Wallpaper, Loader2,Trash2} from "lucide-react";
 import useEditGroup from "../../hooks/USER/GROUP/useEditGroup.jsx";
-import {AlertMessage} from "../ui/alert-message";
+import {AlertMessage} from "../ui/alert-message.jsx";
 
 function EditGroupPopup({group}) {
   const [open, setOpen] = useState(false);

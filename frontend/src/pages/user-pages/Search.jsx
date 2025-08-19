@@ -1,12 +1,14 @@
 import {Search as SearchIcon, Users, MessageSquare, Phone, Hash, User} from "lucide-react";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
-import { Input } from "@/components/ui/input.tsx";
-import { Button } from "@/components/ui/button.tsx";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.tsx";
+import { Input } from "@/components/ui/input.jsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.tsx";
 import {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {useNavigate} from "react-router-dom";
+import useGetUsersBySearch from "../../hooks/USER/USER_RELATED/useGetUsersBySearch.jsx";
+import Skeleton from "react-loading-skeleton";
 
 
 function Search() {
@@ -14,6 +16,8 @@ function Search() {
   const [activeFilter, setActiveFilter] = useState('all');
   const [filteredResults,setFilteredResults] = useState([])
   const {authUser} = useAuthContext()
+  const {getUsers} = useGetUsersBySearch()
+    const [loadingSearch,setLoadingSearch] = useState(false)
 
   const getChat = (chat,type) => {
         console.log(chat,7)
@@ -31,6 +35,7 @@ function Search() {
 
   useEffect(() => {
     const getResults = async () => {
+      setLoadingSearch(true)
       let userC = JSON.parse(localStorage.getItem('user'))
 
       let friends = userC.user.friends
@@ -47,13 +52,25 @@ function Search() {
           .map((g) => ({...g,type:'user'}))
           .filter((user) => user.fullname.toLowerCase().startsWith(searchQuery.toLowerCase()))
 
+        // if (activeFilter === 'user' && searchQuery !== ''){
+            let otherUsers = await getUsers(searchQuery)
+            filteredUsers = [...filteredUsers,...otherUsers].reduce((acc,user) => {
+                let exists = acc.find((c) => c.id === user.id)
+                if (!exists && authUser.user.id !== user.id){
+                    acc.push(user)
+                }
+                return acc
+            },[]);
+        // }
+
       let filteredGroups = userC.user.groups?.map((g) => ({...g,type:'group'})).filter((gc) => gc.name.toLowerCase().startsWith(searchQuery.toLowerCase()))
       let conv_messages = await Promise.all(
           userC.user.conv_messages.map(async (msg) => {
         const conv = await getChat(msg.conversationId,'conversationId')
+              let user = conv.participants.find((us) => us.id !== authUser.user.id)
         if (conv){
-            delete conv?.id
-          return {...msg,...conv}
+            delete user?.id
+          return {...msg,...user}
         }
 
       })
@@ -67,36 +84,43 @@ function Search() {
         }
       })
       )
-      let filteredMessages = [...conv_messages,...group_messages].map((g) => ({...g,type:'message'})).filter((msg) => msg?.message?.toLowerCase().includes(searchQuery.toLowerCase()))
+      let filteredMessages = [...conv_messages,...group_messages].filter((mg) => mg.message !== "").map((g) => ({...g,type:'message'})).filter((msg) => msg?.message?.toLowerCase().includes(searchQuery.toLowerCase()))
 
       switch (activeFilter){
         case 'all':
+            setLoadingSearch(false)
           setFilteredResults([...filteredGroups,...filteredMessages,...filteredUsers])
           break;
         case 'user':
-          console.log(filteredUsers)
+            setLoadingSearch(false)
           setFilteredResults(filteredUsers)
           break
         case 'message':
-          console.log(filteredMessages)
+            setLoadingSearch(false)
           setFilteredResults(filteredMessages)
           break
         case 'group':
-          console.log(filteredGroups)
+            setLoadingSearch(false)
           setFilteredResults(filteredGroups)
           break
         default:
+            setLoadingSearch(false)
           setFilteredResults([])
       }
 
     }
-    getResults()
+    if (searchQuery.length >= 2){
+        getResults()
+    }
   }, [authUser,searchQuery,activeFilter]);
+
+
+    console.log(filteredResults,84)
 
   const getUrlRedirect = (chat) => {
       switch (chat.type){
         case 'user':
-           navigate('/user/'+chat.id)
+           navigate('/profile/'+chat.id)
           break
         case 'group':
            navigate('/group/'+chat.id)
@@ -109,6 +133,10 @@ function Search() {
              navigate('/conversation/' + chat.conversationId)
              sessionStorage.setItem('currentMsg',JSON.stringify({id:chat.id}))
           }
+          break
+          default:
+              navigate('/profile/'+chat.id)
+          break
       }
   }
 
@@ -190,10 +218,10 @@ function Search() {
         {/* Results */}
         <ScrollArea className="flex-1">
           <div className="p-6">
-            {filteredResults.length  === 0 ? (
+            {searchQuery.length  < 2 ? (
               <div className="text-center text-muted-foreground py-12">
                 <SearchIcon className="w-12 h-12 mx-auto mb-4 opacity-50" />
-                <p>Start typing to search for messages, people, and groups</p>
+                <p>Start typing to search for messages, people, and groups at least 2 chars</p>
               </div>
             ) : filteredResults.length === 0 ? (
               <div className="text-center text-muted-foreground py-12">
@@ -202,7 +230,7 @@ function Search() {
               </div>
             ) : (
               <div className="space-y-2">
-                {filteredResults.map((result) => {
+                {loadingSearch? <Skeleton count={3} style={{width:'100%',height:'100px'}}/> : filteredResults.map((result) => {
                   const isGroup = result.admin;
                   return (
                        <div

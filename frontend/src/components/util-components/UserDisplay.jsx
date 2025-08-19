@@ -13,16 +13,16 @@ import {
     LockOpen,
     Lock
 } from "lucide-react";
-import {Checkbox} from "../ui/checkbox";
-import {AvatarImage,AvatarFallback,Avatar} from "../ui/avatar";
-import {Badge} from "../ui/badge";
+import {Checkbox} from "../ui/checkbox.jsx";
+import {AvatarImage,AvatarFallback,Avatar} from "../ui/avatar.jsx";
+import {Badge} from "../ui/badge.jsx";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import useUnBlockUser from "../../hooks/USER/USER_RELATED/useUnBlockUser.jsx";
 import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
-import {useParams} from "react-router-dom";
+import {useNavigate, useParams} from "react-router-dom";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
-import {Button} from "../ui/button";
+import {Button} from "../ui/button.jsx";
 
 function UserDisplay({user,handleMemberToggle,selectedMembers}) {
     const {onlineUsers} = useSocketContext()
@@ -99,6 +99,8 @@ function UserDisplay({user,handleMemberToggle,selectedMembers}) {
       const handleCallUser = (userId, type) => {
       };
 
+      const navigate = useNavigate()
+
     return (
         <div
             key={user.id}
@@ -106,7 +108,9 @@ function UserDisplay({user,handleMemberToggle,selectedMembers}) {
         >
                 <div className="flex items-center gap-4">
                     <div className="relative">
-                        <Avatar className="w-12 h-12">
+                        <Avatar className="w-12 h-12 cursor-pointer" onClick={() => {
+                            navigate('/profile/' + user.id)
+                        }}>
                             <AvatarImage src={isUserBlocked(user)?'/images/notFoundUser.png':user.profile_pic}/>
                             <AvatarFallback
                                 className="bg-primary text-primary-foreground font-medium">

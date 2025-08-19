@@ -1,9 +1,9 @@
 import {useEffect, useState} from "react";
 import { Search, UserPlus, MessageCircle, Phone, Video, MoreVertical } from "lucide-react";
-import { Button } from "@/components/ui/button.tsx";
-import { Input } from "@/components/ui/input.tsx";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.tsx";
-import { Badge } from "@/components/ui/badge.tsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Input } from "@/components/ui/input.jsx";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.jsx";
+import { Badge } from "@/components/ui/badge.jsx";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { ScrollArea } from "@/components/ui/scroll-area.tsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";

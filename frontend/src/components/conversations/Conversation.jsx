@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
-import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar";
-import {Badge} from "../ui/badge";
+import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar.jsx";
+import {Badge} from "../ui/badge.jsx";
 import {useNavigate} from "react-router-dom";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import {
@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
-import {Button} from "../ui/button";
+import {Button} from "../ui/button.jsx";
 import useArchiveConversation from "../../hooks/USER/CONVERSATION/useArchiveConversation.jsx";
 import usePinConversation from "../../hooks/USER/CONVERSATION/usePinConversation.jsx";
 import useUnPinConversation from "../../hooks/USER/CONVERSATION/useUnPinConversation.jsx";
@@ -172,6 +172,8 @@ function Conversation({conversation}) {
     const handleDeleteConversation = async () => {
         await deleteConversation(conversation.id)
     }
+
+
 
 
     return (

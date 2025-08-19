@@ -14,14 +14,14 @@ import {
     MessageCircle, MoreVertical, UserPlus, UserMinus, Loader2, Trash2, CheckIcon, LockOpen, Lock
 } from "lucide-react";
 import SeeAllGroupMembers from '../util-components/SeeAllGroupMembers'
-import { Button } from "@/components/ui/button.tsx";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.tsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.jsx";
 import { Separator } from "@/components/ui/separator.tsx";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area.tsx";
 import  MediaCarousel  from "../util-components/MediaCarousel.jsx";
 import {useNavigate, useParams} from "react-router-dom";
 import {useAuthContext} from '@/context/useAuthContext.jsx'
-import {Badge} from "../ui/badge";
+import {Badge} from "../ui/badge.jsx";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import useGetLinkDetails from "../../hooks/USER/USER_RELATED/useGetLinkDetails.jsx";
@@ -219,7 +219,7 @@ function GroupSideBar() {
     }
 
     return (
-        <div className="w-80 h-full bg-card border-l border-border flex flex-col overflow-auto">
+        <ScrollArea className="w-[380px] h-full bg-card border-l border-border flex flex-col overflow-auto">
             {/* Profile Header */}
             <div className="p-6 text-center">
                 <Avatar className="w-24 h-24 mx-auto mb-4">
@@ -258,7 +258,9 @@ function GroupSideBar() {
                                 >
                                     <div className="flex items-center gap-4">
                                         <div className="relative">
-                                            <Avatar className="w-12 h-12">
+                                            <Avatar className="w-12 h-12 cursor-pointer" onClick={() => {
+                            navigate('/profile/' + member.id)
+                        }}>
                                                 <AvatarImage src={isUserBlocked(member)?'/images/notFoundUser.png':member.profile_pic}/>
                                                 <AvatarFallback
                                                     className="bg-primary text-primary-foreground font-medium">
@@ -553,7 +555,7 @@ function GroupSideBar() {
                     <LogOut className="w-5 h-5 mr-3 text-destructive group-hover:scale-110 transition-transform" />
                     <p className="text-destructive font-medium group-hover:text-destructive/90">Leave Group</p>
                 </div>}
-        </div>
+        </ScrollArea>
     );
 }
 export default GroupSideBar

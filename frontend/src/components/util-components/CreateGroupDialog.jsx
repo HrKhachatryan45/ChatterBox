@@ -9,8 +9,8 @@ import {Loader2, Plus} from "lucide-react";
 import {useAuthContext} from "@/context/useAuthContext";
 import useGetUserById from '@/hooks/USER/USER_RELATED/useGetUserById'
 import useCreateGroup from "../../hooks/USER/GROUP/useCreateGroup.jsx";
-import {AvatarImage} from "../ui/avatar";
-import {AlertMessage} from "../ui/alert-message";
+import {AvatarImage} from "../ui/avatar.jsx";
+import {AlertMessage} from "../ui/alert-message.jsx";
 
 
 function CreateGroupDialog() {

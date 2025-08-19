@@ -1,88 +1,84 @@
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.tsx";
-import { Button } from "@/components/ui/button.tsx";
-import { Input } from "@/components/ui/input.tsx";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Input } from "@/components/ui/input.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.tsx";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.tsx";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.jsx";
 import { Search, Phone, Video, PhoneCall, PhoneIncoming, PhoneMissed, Clock } from "lucide-react";
-import { useState } from "react";
+import {useEffect, useState} from "react";
+import {useAuthContext} from "../../context/useAuthContext.jsx";
 
-
-const mockCalls = [
-  {
-    id: '1',
-    name: 'Sarah Wilson',
-    avatar: '/placeholder.svg',
-    type: 'incoming',
-    callType: 'video',
-    timestamp: '2 minutes ago',
-    duration: '15:32'
-  },
-  {
-    id: '2',
-    name: 'John Doe',
-    avatar: '/placeholder.svg',
-    type: 'outgoing',
-    callType: 'voice',
-    timestamp: '1 hour ago',
-    duration: '8:45'
-  },
-  {
-    id: '3',
-    name: 'Emma Davis',
-    avatar: '/placeholder.svg',
-    type: 'missed',
-    callType: 'voice',
-    timestamp: '3 hours ago'
-  },
-  {
-    id: '4',
-    name: 'Mike Johnson',
-    avatar: '/placeholder.svg',
-    type: 'outgoing',
-    callType: 'video',
-    timestamp: 'Yesterday',
-    duration: '22:15'
-  },
-  {
-    id: '5',
-    name: 'Design Team',
-    type: 'incoming',
-    callType: 'video',
-    timestamp: 'Yesterday',
-    duration: '1:08:30'
-  }
-];
 
 function Calls() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all');
+  const {authUser} = useAuthContext()
+  const [activeType,setActiveType] = useState('group')
 
-  const filteredCalls = mockCalls.filter(call => {
-    const matchesQuery = call.name.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesTab = activeTab === 'all' || 
-                      (activeTab === 'missed' && call.type === 'missed') ||
-                      (activeTab === 'video' && call.callType === 'video') ||
-                      (activeTab === 'voice' && call.callType === 'voice');
-    return matchesQuery && matchesTab;
-  });
+  const [calls,setCalls] = useState(authUser?.user?.calls || [])
+
+  useEffect(() => {
+    const filterAndGetCalls = async () => {
+      let thisCalls = authUser.user.calls
+      const filteredCalls = thisCalls.filter(call => {
+        const group = authUser?.user?.groups?.find(g => g.id === call?.groupId)
+        const conv = authUser?.user?.conversations?.find(c => c.id === call?.conversationId)
+        const otherUserConv = conv?.participants?.find((ptc) => ptc.id !== authUser.user.id)
+        const matchesQuery =group? group.name.toLowerCase().startsWith(searchQuery.toLowerCase()) :
+            otherUserConv.fullname.toLowerCase().startsWith(searchQuery.toLowerCase());
+        const matchesTab = activeTab === 'all' ||
+        (activeTab === 'missed' && call.status === 'failure') ||
+        (activeTab === 'video' && call.type === 'video') ||
+        (activeTab === 'voice' && call.type === 'voice');
+        let type = ( activeType ===  'group' && group ) ||
+            (activeType === 'conv' && conv)
+        return matchesQuery && matchesTab && type;
+    });
+      setCalls(filteredCalls)
+    }
+     filterAndGetCalls()
+  }, [activeTab,searchQuery,authUser,activeType]);
+
+
 
   const getCallIcon = (call) => {
-    if (call.type === 'missed') {
+    if (call.status === 'failure') {
       return <PhoneMissed className="w-4 h-4 text-destructive" />;
-    } else if (call.type === 'incoming') {
+    } else if (call.hostId !== authUser.user.id) {
       return <PhoneIncoming className="w-4 h-4 text-green-500" />;
     } else {
       return <PhoneCall className="w-4 h-4 text-muted-foreground" />;
     }
   };
 
+    const formatTime = (timestamp) => {
+        const now = new Date();
+        const date = new Date(timestamp);
+        const isToday = now.toDateString() === date.toDateString();
+        const yesterday = new Date();
+        yesterday.setDate(now.getDate() - 1);
+        const isYesterday = date.toDateString() === yesterday.toDateString();
+        const isSameYear = now.getFullYear() === date.getFullYear();
+
+        if (isToday) {
+            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        } else if (isYesterday) {
+            return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        } else if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
+            return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        } else if (isSameYear) {
+            return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        } else {
+            return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
+        }
+    };
+
   const getCallTypeIcon = (callType) => {
     return callType === 'video' ? <Video className="w-4 h-4" /> : <Phone className="w-4 h-4" />;
   };
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background overflow-hidden">
       <NavigationSidebar />
       
       <div className="flex-1 flex flex-col">
@@ -103,13 +99,13 @@ function Calls() {
 
           {/* Quick Actions */}
           <div className="flex gap-2">
-            <Button size="sm" className="flex items-center gap-2">
+            <Button onClick={() => setActiveType('group')} size="sm" className={`flex items-center gap-2 ${activeType === 'group' ? '' : 'bg-background text-black'}`}>
               <Phone className="w-4 h-4" />
-              New Call
+              Group Calls
             </Button>
-            <Button size="sm" variant="outline" className="flex items-center gap-2">
+            <Button onClick={() => setActiveType('conv')} size="sm" variant="outline" className={`flex items-center gap-2  ${activeType === 'conv' ? 'bg-primary text-white' : ''}`}>
               <Video className="w-4 h-4" />
-              Video Call
+              Conversation Calls
             </Button>
           </div>
         </div>
@@ -126,33 +122,44 @@ function Calls() {
           </div>
 
           <TabsContent value={activeTab} className="flex-1 m-0">
-            <ScrollArea className="h-full">
+            <ScrollArea className="h-[calc(100vh-230px)]">
               <div className="p-6">
-                {filteredCalls.length === 0 ? (
+                {calls.length === 0 ? (
                   <div className="text-center text-muted-foreground py-12">
                     <Phone className="w-12 h-12 mx-auto mb-4 opacity-50" />
                     <p>No calls found</p>
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {filteredCalls.map((call) => (
-                      <div
-                        key={call.id}
+                    {calls.sort((a,b) => {
+                      let aDate = a.created_at
+                      let bDate = b.created_at
+
+                      return new Date(bDate) - new Date(aDate)
+                    }).map((call) => {
+                      const isGroup = call?.groupId
+                      const group = authUser?.user?.groups?.find(g => g.id === call?.groupId)
+                      const conv = authUser?.user?.conversations?.find(c => c.id === call?.conversationId)
+                    const otherUserConv = conv?.participants?.find((ptc) => ptc.id !== authUser.user.id)
+
+                      return (
+                           <div
+                        key={call?.id}
                         className="flex items-center gap-3 p-3 rounded-lg hover:bg-accent/50 cursor-pointer transition-colors"
                       >
                         <Avatar className="w-12 h-12">
-                          <AvatarImage src={call.avatar} />
-                          <AvatarFallback>{call.name[0]}</AvatarFallback>
+                          <AvatarImage src={isGroup?group?.image:otherUserConv?.profile_pic} />
+                          <AvatarFallback>{isGroup?group?.name[0]:otherUserConv?.fullname[0]}</AvatarFallback>
                         </Avatar>
-                        
+
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
-                            <h3 className="font-medium text-foreground truncate">{call.name}</h3>
+                            <h3 className="font-medium text-foreground truncate">{isGroup?group?.name:otherUserConv?.fullname}</h3>
                             {getCallIcon(call)}
                           </div>
                           <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            {getCallTypeIcon(call.callType)}
-                            <span>{call.timestamp}</span>
+                            {getCallTypeIcon(call.type)}
+                            <span>{formatTime(call.created_at)}</span>
                             {call.duration && (
                               <>
                                 <span>•</span>
@@ -172,7 +179,8 @@ function Calls() {
                           </Button>
                         </div>
                       </div>
-                    ))}
+                      )
+                    })}
                   </div>
                 )}
               </div>

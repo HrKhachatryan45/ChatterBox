@@ -1,6 +1,6 @@
 import {Link, useNavigate} from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, Users, Shield, User, Menu } from "lucide-react";
+import {MessageCircle, Users, Shield, User, Menu, MoveRight} from "lucide-react";
 import { useState } from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import NavigationSidebar from "../../components/util-components/NavigationSidebar.jsx";
@@ -47,9 +47,7 @@ function Welcome() {
               >
                 <Menu className="w-5 h-5" />
               </Button>}
-              <div className="w-8 h-8 lg:w-10 lg:h-10 bg-primary rounded-xl flex items-center justify-center">
-                <MessageCircle className="w-4 h-4 lg:w-6 lg:h-6 text-primary-foreground" />
-              </div>
+              <img src={'images/icon.svg'} className={'w-8 h-8 lg:w-8 lg:h-8'}/>
               <h1 className="text-lg lg:text-xl font-bold">ChatterBox</h1>
             </div>
             <div className="flex items-center gap-2 lg:gap-4">
@@ -93,22 +91,25 @@ function Welcome() {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 lg:gap-4">
               {!authUser && (
                 <>
-                  <Link to="/signup" className="w-full sm:w-auto">
-                    <Button size="lg" className="px-6 lg:px-8 w-full sm:w-auto">
-                      Start Chatting
+
+                    <Button asChild size="lg" className="px-6 lg:px-8 w-full sm:w-auto">
+                      <Link to="/signup" className="w-full sm:w-auto">
+                         Start Chatting
+                      </Link>
                     </Button>
-                  </Link>
-                  <Link to="/login" className="w-full sm:w-auto">
-                    <Button variant="outline" size="lg" className="px-6 lg:px-8 w-full sm:w-auto">
-                      Sign In
+
+                    <Button asChild variant="outline" size="lg" className="px-6 lg:px-8 w-full sm:w-auto">
+                      <Link to="/login" className="w-full sm:w-auto">
+                          Sign In
+                      </Link>
                     </Button>
-                  </Link>
                 </>
               )}
               {authUser && (
                 <Link to="/chat" className="w-full sm:w-auto">
                   <Button variant="outline" size="lg" className="px-6 lg:px-8 w-full sm:w-auto">
                     Go To Chat
+                    <MoveRight className={'ml-2 w-4 h-4'}/>
                   </Button>
                 </Link>
               )}
@@ -191,13 +192,11 @@ function Welcome() {
           <div className="max-w-7xl mx-auto px-4 lg:px-6 py-6 lg:py-8">
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 lg:w-8 lg:h-8 bg-primary rounded-lg flex items-center justify-center">
-                  <MessageCircle className="w-3 h-3 lg:w-4 lg:h-4 text-primary-foreground" />
-                </div>
+                <img src={'images/icon.svg'} className={'w-8 h-8 lg:w-8 lg:h-8'}/>
                 <span className="text-sm lg:text-base font-semibold">ChatterBox</span>
               </div>
               <p className="text-xs lg:text-sm text-muted-foreground text-center sm:text-right">
-                © 2024 ChatterBox. All rights reserved.
+                © 2025 ChatterBox. All rights reserved.
               </p>
             </div>
           </div>

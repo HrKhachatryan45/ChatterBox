@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSocketContext } from "../../context/useSocketContext.jsx";
 import useGetUserById from "../../hooks/USER/USER_RELATED/useGetUserById.jsx";
-import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar.jsx";
 import { Ellipsis } from "lucide-react";
 import { useLocation, useParams } from "react-router-dom";
 import { useAuthContext } from "../../context/useAuthContext.jsx";
@@ -41,7 +41,6 @@ function Typing() {
 
         const handleListenToMessage = (event) => {
             const message = JSON.parse(event.data);
-            console.log(message, 'message received on typing component');
 
             if (message.event === 'isTyping') {
                 handleIsTyping(message.senderId, message.groupId, message.convId);

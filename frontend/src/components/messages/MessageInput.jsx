@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Button } from "../ui/button";
+import { Button } from "../ui/button.jsx";
 import {Paperclip, Send, Smile, X, Mic, Pause, Trash2, Edit} from "lucide-react";
-import { Input } from "../ui/input";
+import { Input } from "../ui/input.jsx";
 import { useLocation, useParams } from "react-router-dom";
 import Picker from '@emoji-mart/react';
 import data from '@emoji-mart/data';

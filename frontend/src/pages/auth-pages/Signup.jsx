@@ -1,14 +1,14 @@
 import {useEffect, useState} from "react";
 import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button.tsx";
-import { Input } from "@/components/ui/input.tsx";
-import { Label } from "@/components/ui/label.tsx";
-import { Checkbox } from "@/components/ui/checkbox.tsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Input } from "@/components/ui/input.jsx";
+import { Label } from "@/components/ui/label.jsx";
+import { Checkbox } from "@/components/ui/checkbox.jsx";
 import {Eye, EyeOff, Mail, Lock, User, MessageCircle, Loader2} from "lucide-react";
 import useRegisterGoogle from '@/hooks/AUTH/useRegisterGoogle.jsx';
 import useRegister from '@/hooks/AUTH/useRegister.jsx';
 import {useGoogleLogin} from "@react-oauth/google";
-import {AlertMessage} from "@/components/ui/alert-message.tsx";
+import {AlertMessage} from "@/components/ui/alert-message.jsx";
 
 function Signup() {
   const [showPassword, setShowPassword] = useState(false);

@@ -1,10 +1,12 @@
-import React from 'react';
-import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar";
-import {Button} from "../ui/button";
+import React, {useEffect, useState} from 'react';
+import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar.jsx";
+import {Button} from "../ui/button.jsx";
 import {Info, Phone, Video} from "lucide-react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import {useParams} from "react-router-dom";
+import {useGroupCallContext} from "../../context/useGroupCallContext.jsx";
+import GroupCallActive from "../calls/GroupCallActive.jsx";
 
 function GroupInfo({setRightOpen,rightOpen}) {
     const {authUser} = useAuthContext()
@@ -18,8 +20,64 @@ function GroupInfo({setRightOpen,rightOpen}) {
             onlineGroupMembers += 1
         }
     }
+    const {triggerOutgoingGroupCall} = useGroupCallContext()
+    const {socket} = useSocketContext()
+    const [isInCallAlready, setIsInCallAlready] = useState(false);
+
+    useEffect(() => {
+      setIsInCallAlready(!!localStorage.getItem('activeCall'));
+
+      const handleStorageChange = () => {
+        setIsInCallAlready(!!localStorage.getItem('activeCall'));
+      };
+
+      window.addEventListener('storage', handleStorageChange);
+      return () => window.removeEventListener('storage', handleStorageChange);
+    }, [isInCallAlready]);
+    useEffect(() => {
+        if (!socket) return
+        let interval;
+        if (!isInCallAlready){
+            const getCurrentCall = async () => {
+            socket.send(JSON.stringify({
+                'event':'current-group-call-get',
+                'group_id':groupId
+            }))
+        }
+             interval = setInterval(()=>{
+                getCurrentCall()
+            },5000)
+        }
+        return () => {
+            clearInterval(interval)
+        }
+    }, [socket,isInCallAlready]);
+
+    const [activeCall,setActiveCall] = useState(null)
+
+
+
+    const handleListenToSocketMessages = (event) => {
+          let message = JSON.parse(event.data)
+        if (message.event === 'groupCallUpdate' && message.action === 'activeGroupCall') {
+            let activeCallX = message.data.activeCall
+            setActiveCall(activeCallX)
+        }
+
+    }
+
+    useEffect(() => {
+        if (!socket) return
+        socket.addEventListener('message',handleListenToSocketMessages)
+
+        return () => {
+            socket.removeEventListener('message',handleListenToSocketMessages)
+        }
+    }, [socket]);
+
+
     return (
-        <div className="p-4 border-b border-border bg-card">
+        <div className={`p-4 border-b border-border bg-card relative `} >
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
                     <Avatar className="w-12 h-12">
@@ -39,10 +97,10 @@ function GroupInfo({setRightOpen,rightOpen}) {
                 </div>
 
                 <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                    <Button onClick={() => triggerOutgoingGroupCall(group,'voice')} variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
                         <Phone className="w-4 h-4"/>
                     </Button>
-                    <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                    <Button onClick={() => triggerOutgoingGroupCall(group,'video')} variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
                         <Video className="w-4 h-4"/>
                     </Button>
                     <Button onClick={() => setRightOpen((prev) => !prev)} variant="ghost" size="sm" className={`text-muted-foreground ${rightOpen ? 'text-foreground bg-accent':''} hover:text-foreground`}>
@@ -50,6 +108,7 @@ function GroupInfo({setRightOpen,rightOpen}) {
                     </Button>
                 </div>
             </div>
+            {activeCall && !isInCallAlready   && <GroupCallActive setIsInCallAlready={setIsInCallAlready} call={activeCall}/>}
         </div>
     );
 }

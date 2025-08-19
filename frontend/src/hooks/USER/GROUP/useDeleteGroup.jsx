@@ -48,7 +48,9 @@ const useDeleteGroup = () => {
                 const user = JSON.parse(localStorage.getItem('user'))
                 let groups = user.user.groups
                 let updatedGroups = groups.filter((gc) => gc.id !== json.groupId)
-                let updatedUser = {...user.user,groups:updatedGroups}
+                let msgs = user.user.group_messages
+                let updatedMessages = msgs.filter((msg) => msg.groupId !== json.groupId)
+                let updatedUser = {...user.user,groups:updatedGroups,group_messages:updatedMessages}
                // setTimeout(() => {
                 localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token:new_access_token?new_access_token:authUser.access_token}))
                 setAuthUser({user:updatedUser,access_token:new_access_token?new_access_token:authUser.access_token})

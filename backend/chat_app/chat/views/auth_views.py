@@ -254,6 +254,8 @@ def refresh_access_token(request):
         if not refresh_token:
             return JsonResponse({'error': 'Refresh token missing'}, status=401)
         user = decode_jwt(refresh_token,False)
+        if not user:
+            return JsonResponse({'error': 'Invalid token'}, status=401)
         tokens = generate_jwt(str(user['user_id']))
         return JsonResponse({'access_token': tokens['access_token']},status=200)
     else:

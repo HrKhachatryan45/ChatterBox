@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faEnvelope, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
 import { Link } from "react-router-dom";
-import { AlertMessage } from "@/components/ui/alert-message.tsx";
-import { Button } from "@/components/ui/button.tsx";
+import { AlertMessage } from "@/components/ui/alert-message.jsx";
+import { Button } from "@/components/ui/button.jsx";
 import useForgotPassword from '@/hooks/AUTH/useForgotPassword.jsx'
-import {Input} from '@/components/ui/input.tsx'
+import {Input} from '@/components/ui/input.jsx'
 import {MessageCircle} from "lucide-react";
 function ForgotPassword() {
     const [email, setEmail] = useState("");

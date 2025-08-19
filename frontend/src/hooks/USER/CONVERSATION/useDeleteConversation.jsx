@@ -44,8 +44,10 @@ const useDeleteConversation = () => {
             if (response.ok){
                 const user = JSON.parse(localStorage.getItem('user'))
                 let convs = user.user.conversations
+                let msgs = user.user.conv_messages
                 let updatedConversations = convs.filter((conv) => conv.id !== json.convId)
-                let updatedUser = {...user.user,conversations:updatedConversations}
+                let updatedMessages = msgs.filter((msg) => msg.conversationId !== json.convId)
+                let updatedUser = {...user.user,conversations:updatedConversations,conv_messages: updatedMessages}
                 localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token:new_access_token?new_access_token:authUser.access_token}))
                 setAuthUser({user:updatedUser,access_token:new_access_token?new_access_token:authUser.access_token})
             }

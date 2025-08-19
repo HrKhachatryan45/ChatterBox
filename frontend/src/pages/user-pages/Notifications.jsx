@@ -1,12 +1,12 @@
 import {Bell, MessageSquare, UserPlus, Loader2, Trash2} from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar.tsx";
-import { Button } from "@/components/ui/button.tsx";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar.jsx";
+import { Button } from "@/components/ui/button.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.tsx";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import React, {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
-import {AvatarImage} from "../../components/ui/avatar";
-import {Checkbox} from "../../components/ui/checkbox";
+import {AvatarImage} from "../../components/ui/avatar.jsx";
+import {Checkbox} from "../../components/ui/checkbox.jsx";
 import useDeleteNotifications from "../../hooks/USER/NOTIFICATION/useDeleteNotifications.jsx";
 import useMarkNotificationsRead from "../../hooks/USER/NOTIFICATION/useMarkNotificationsRead.jsx";
 

@@ -1,6 +1,6 @@
 import React from 'react';
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "@/lib/utils";
+import { cva } from "class-variance-authority";
+import { cn } from "@/lib/utils.js";
 import { CheckCircle, XCircle, AlertCircle, Info } from "lucide-react";
 
 const alertVariants = cva(
@@ -26,13 +26,8 @@ const alertVariants = cva(
     }
 );
 
-interface AlertMessageProps extends VariantProps<typeof alertVariants> {
-    message: string;
-    className?: string;
-    showIcon?: boolean;
-}
 
-const AlertMessage: React.FC<AlertMessageProps> = ({
+const AlertMessage = ({
                                                        variant,
                                                        size,
                                                        message,

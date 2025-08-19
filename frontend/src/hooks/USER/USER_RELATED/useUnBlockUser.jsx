@@ -1,13 +1,16 @@
 import useGetCookie from "../../CSRF/useGetCookie.jsx";
 import {useAuthContext} from "../../../context/useAuthContext.jsx";
 import useRefreshAccessToken from "../../AUTH/useRefreshAccessToken.jsx";
+import {useState} from "react";
 
 const useUnBlockUser = () => {
     const {getCookie} = useGetCookie()
     const {authUser,setAuthUser} = useAuthContext()
     const  {refreshAccessToken} = useRefreshAccessToken()
+    const [loadingUnBlock,setLoadingUnBlock] = useState(false)
     const access_token = authUser.access_token
     const unBlockUser = async (userId) => {
+        setLoadingUnBlock(true)
         const attempt = async (access_token) => {
             try {
             const csrftoken =  getCookie('csrftoken')
@@ -46,8 +49,10 @@ const useUnBlockUser = () => {
 
         }catch (e){
             console.log(e)
+        }finally {
+            setLoadingUnBlock(false)
         }
     }
-    return {unBlockUser}
+    return {unBlockUser,loadingUnBlock}
 }
 export default useUnBlockUser;

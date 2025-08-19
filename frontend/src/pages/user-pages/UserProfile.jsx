@@ -1,33 +1,34 @@
 import {useNavigate, useParams} from "react-router-dom";
 import { useEffect, useState } from "react";
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.tsx";
-import { Button } from "@/components/ui/button.tsx";
-import { Badge } from "@/components/ui/badge.tsx";
+import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
+import { Button } from "@/components/ui/button.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.tsx";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.tsx";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.jsx";
 import {
   Phone,
-  MessageSquare,
   Calendar,
   Camera,
   FileText,
-  MoreHorizontal,
   MessageCircle,
   UserPlus,
   UserMinus,
   Video,
   Shield,
-  Edit3, Mail, Edit
+  Edit3, Mail, Edit, Loader2
 } from "lucide-react";
 import { useAuthContext } from "../../context/useAuthContext.jsx";
 import { useSocketContext } from "../../context/useSocketContext.jsx";
 import useGetUserById from "../../hooks/USER/USER_RELATED/useGetUserById.jsx";
 import NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import Skeleton from "react-loading-skeleton";
+// import {Skeleton} from "../../components/ui/skeleton.jsx"
 import 'react-loading-skeleton/dist/skeleton.css'
 import useAddFriend from "../../hooks/USER/USER_RELATED/useAddFriend.jsx";
 import useRemoveFriend from "../../hooks/USER/USER_RELATED/useRemoveFriend.jsx";
 import ShowFriends from "../../components/util-components/ShowFriends.jsx";
+import useUnBlockUser from "../../hooks/USER/USER_RELATED/useUnBlockUser.jsx";
+import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
+import useDeleteConversation from "../../hooks/USER/CONVERSATION/useDeleteConversation.jsx";
 
 function UserProfile() {
   const { userId } = useParams();
@@ -37,13 +38,7 @@ function UserProfile() {
   const [user, setUser] = useState({});
   const [loading, setLoading] = useState(true);
   const [mutualFriends, setMutualFriends] = useState([]);
-  const [sharedMedia, setSharedMedia] = useState({
-    photos: 0,
-    videos: 0,
-    files: 0,
-    links: 0,
-    audio: 0,
-  });
+  const [sharedMedia, setSharedMedia] = useState([]);
 
   useEffect(() => {
     const getUserProfile = async () => {
@@ -70,12 +65,6 @@ function UserProfile() {
     getMutualFriends();
   }, [user,authUser]);
 
-  useEffect(() => {
-    // Here you can add the logic for getting shared media like photos, videos, etc.
-    if (user?.sharedMedia) {
-      setSharedMedia(user.sharedMedia);
-    }
-  }, [user]);
 
 
   const isFriend = (userId) => {
@@ -98,6 +87,17 @@ function UserProfile() {
         await removeFriend(user.id)
     }
 
+       const {unBlockUser,loadingUnBlock} = useUnBlockUser()
+    const handleUnBlockUser = async () => {
+        await unBlockUser(user.id)
+    }
+
+     const {blockUser,loadingBlock} = useBlockUser()
+    const handleBlockUser = async () => {
+        await blockUser(user.id)
+    }
+
+
     const navigate = useNavigate()
 
   useEffect(() => {
@@ -105,10 +105,32 @@ function UserProfile() {
       const conversation = authUser.user.conversations.find((c) => c.participants.some(ptc => ptc.id === authUser.user.id) &&  c.participants.some(ptc => ptc.id === user.id) )
       let convMedia = authUser.user.conv_messages.filter((msg) => msg.conversationId === conversation?.id).map((msg) => msg.media).flat()
       console.log(convMedia,875)
+      setSharedMedia(convMedia)
     }
     getMedia()
   }, [user]);
 
+      const [isThereConv,setIsThereConv] = useState(false)
+
+  useEffect(() => {
+    let X = JSON.parse(localStorage.getItem('user'))
+    let conv = X.user.conversations.find((c) => c.participants.find((ptc) => ptc.id == user.id))
+    if (conv){
+      setIsThereConv(true)
+    }else{
+      setIsThereConv(false)
+    }
+  }, [authUser.user]);
+    const {deleteConversation} = useDeleteConversation()
+
+   const handleDeleteConversation = async () => {
+    let conv = authUser.user.conversations.find((c) => c.participants.find((ptc) => ptc.id == user.id))
+
+        await deleteConversation(conv.id)
+    }
+      const isUserBlocked = (userMember) => {
+        return userMember.blocked_users.includes(authUser.user.id) || authUser.user.blocked_users.includes(userMember.id)
+    }
 
   return (
     <div className="flex h-screen bg-background">
@@ -139,7 +161,7 @@ function UserProfile() {
                 </div>
                 </div> : <div className="relative">
                   <Avatar className="w-32 h-32 border-4 border-background">
-                    <AvatarImage src={user?.profile_pic} />
+                    <AvatarImage src={isUserBlocked(user)?'/images/notFoundUser.png':user.profile_pic} />
                     <AvatarFallback className="text-2xl">
                       {user?.fullname[0]}
                     </AvatarFallback>
@@ -260,21 +282,21 @@ function UserProfile() {
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-accent/20">
                         <Camera className="w-8 h-8 text-primary" />
                         <div>
-                          <p className="font-medium">{sharedMedia.photos}</p>
+                          <p className="font-medium">{sharedMedia && sharedMedia?.filter((media) => media.media_type === 'photo').length}</p>
                           <p className="text-sm text-muted-foreground">Photos</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-accent/20">
                         <Video className="w-8 h-8 text-primary" />
                         <div>
-                          <p className="font-medium">{sharedMedia.videos}</p>
+                          <p className="font-medium">{sharedMedia && sharedMedia?.filter((media) => media.media_type === 'video').length}</p>
                           <p className="text-sm text-muted-foreground">Videos</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3 p-3 rounded-lg bg-accent/20">
                         <FileText className="w-8 h-8 text-primary" />
                         <div>
-                          <p className="font-medium">{sharedMedia.files}</p>
+                          <p className="font-medium">{sharedMedia && sharedMedia?.filter((media) => media.media_type === 'file' || media.media_type === 'audio').length}</p>
                           <p className="text-sm text-muted-foreground">Files</p>
                         </div>
                       </div>
@@ -288,19 +310,27 @@ function UserProfile() {
                   <div className="bg-card rounded-lg p-6">
                     <h3 className="text-lg font-medium mb-4">Privacy & Actions</h3>
                     <div className="space-y-3">
-                      <Button variant="outline" className="w-full justify-start">
+                      {authUser.user.blocked_users.includes(user.id)?<Button onClick={handleUnBlockUser} variant="outline" className="w-full justify-start">
+                        {loadingUnBlock? <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Unblocking User...</>:<>
+                          <Shield className="w-4 h-4 mr-2"/>
+                          Unblock User</>}
+                      </Button>:<Button onClick={handleBlockUser} variant="outline" className="w-full justify-start">
+                        {loadingBlock?<>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Blocking User...
+                        </>:<>
                         <Shield className="w-4 h-4 mr-2" />
                         Block User
-                      </Button>
-                      <Button variant="outline" className="w-full justify-start">
-                        Report User
-                      </Button>
-                      <Button variant="outline" className="w-full justify-start">
-                        Clear Chat History
-                      </Button>
-                      <Button variant="destructive" className="w-full">
+                        </>}
+                      </Button>}
+                      {isThereConv && <Button variant="outline" onClick={handleDeleteConversation} className="w-full justify-start">
+                        Delete Chat
+                      </Button>}
+                      {isFriend(user.id) && <Button variant="destructive" onClick={handleRemoveFriend} className="w-full">
                         Delete Contact
-                      </Button>
+                      </Button>}
                     </div>
                   </div>
                 </TabsContent>

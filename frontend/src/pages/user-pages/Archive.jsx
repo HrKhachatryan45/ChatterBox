@@ -1,6 +1,6 @@
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
-import { Button } from "@/components/ui/button.tsx";
-import { Input } from "@/components/ui/input.tsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Input } from "@/components/ui/input.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.tsx";
 import {Search, Archive as ArchiveIcon, RotateCcw, Trash2, Loader2} from "lucide-react";
 import {useEffect, useState} from "react";

@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import { Menu, X } from "lucide-react";
-import { Button } from "@/components/ui/button.tsx";
+import { Button } from "@/components/ui/button.jsx";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import  Conversations from "@/components/conversations/Conversations";
 import  ChatMain from "@/components/chat/ChatMain.jsx";
@@ -9,14 +9,14 @@ import WelcomeScreen from '@/components/util-components/WelcomeScreen'
 import Unauthorized from '@/components/util-components/Unauthorized'
 import UserSidebar from '@/components/chat/UserSidebar'
 import GroupSidebar from '@/components/chat/GroupSidebar'
-import {Navigate, useLocation, useNavigate, useParams} from "react-router-dom";
+import {useLocation, useParams} from "react-router-dom";
 import useGetConversation from "../../hooks/USER/CONVERSATION/useGetConversation.jsx";
 import useGetGroup from "../../hooks/USER/GROUP/useGetGroup.jsx";
 
 const Index = () => {
   const [navSidebarOpen, setNavSidebarOpen] = useState(true);
-  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
-  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(false);
+  const [rightSidebarOpen, setRightSidebarOpen] = useState(false);
     const {authUser} = useAuthContext()
     const location = useLocation()
     const path = location.pathname

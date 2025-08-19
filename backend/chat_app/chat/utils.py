@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime,timedelta
 from django.forms import model_to_dict
 from django.core.mail import EmailMessage
-from .models import User, Conversation, Message, MessageMedia, Group, Notification,Reaction
+from .models import User, Conversation, Message, MessageMedia, Group, Notification,Reaction,Call
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
@@ -85,6 +85,7 @@ def convertToNormalObj(user,userFromDB):
     groups = Group.objects.filter(members=user.id)
     group_list = []
     group_messages = []
+    call_list = []
 
     for group in groups:
         group_data = {
@@ -147,6 +148,20 @@ def convertToNormalObj(user,userFromDB):
                 msg_data['media'] = media_list
                 group_messages.append(msg_data)
         group_list.append(group_data)
+
+        calls = Call.objects.filter(groupId=group.id)
+        if len(calls) > 0:
+            for call in calls:
+                call_obj = {
+                    'id': str(call.id),
+                    'hostId': str(call.hostId),
+                    'groupId': str(call.groupId),
+                    'type': str(call.type),
+                    'duration': str(call.duration),
+                    'status': str(call.status),
+                    'created_at': str(call.created_at),
+                }
+                call_list.append(call_obj)
 
     conversations = Conversation.objects.filter(
         participants=user_uuid
@@ -215,6 +230,21 @@ def convertToNormalObj(user,userFromDB):
                 msg_data['media'] = media_list
                 conv_messages.append(msg_data)
 
+
+            calls = Call.objects.filter(conversationId=conv.id)
+            if len(calls) > 0:
+                for call in calls:
+                    call_obj = {
+                        'id': str(call.id),
+                        'hostId': str(call.hostId),
+                        'groupId': str(call.groupId),
+                        'type': str(call.type),
+                        'duration': str(call.duration),
+                        'status': str(call.status),
+                        'created_at': str(call.created_at),
+                    }
+                    call_list.append(call_obj)
+
     notifications = Notification.objects.filter(receiver=user_uuid)
     notif_list = []
     if (len(notifications) > 0):
@@ -238,7 +268,8 @@ def convertToNormalObj(user,userFromDB):
         'conv_messages': conv_messages,
         'groups': group_list,
         'group_messages': group_messages,
-        'notifications': notif_list
+        'notifications': notif_list,
+        'calls':call_list
     }
 
 def sendEmail(to,templateX,user,token = None,reset_link = None):

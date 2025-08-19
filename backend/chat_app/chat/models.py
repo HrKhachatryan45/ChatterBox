@@ -93,3 +93,13 @@ class Notification(models.Model):
     receiver = models.ForeignKey(User,on_delete=models.CASCADE,related_name='notificationReceiver')
     sender = models.ForeignKey(User,on_delete=models.CASCADE,related_name='notificationSender')
     created_at = models.DateTimeField(auto_now_add=True)
+
+class Call(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    type = models.CharField(max_length=100,null=False)
+    duration = models.CharField(max_length=100,null=False)
+    status = models.CharField(max_length=100,null=False)
+    hostId = models.CharField(max_length=100,null=False)
+    conversationId = models.CharField(max_length=100,null=False)
+    groupId = models.CharField(max_length=100,null=False)
+    created_at = models.DateTimeField(auto_now_add=True)

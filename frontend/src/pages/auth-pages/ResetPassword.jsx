@@ -1,9 +1,9 @@
-import {Input} from "@/components/ui/input.tsx";
+import {Input} from "@/components/ui/input.jsx";
 import React, {useEffect, useState} from "react";
 import {Lock, MessageCircle} from 'lucide-react'
 import useResetPassword from '@/hooks/AUTH/useResetPassword'
-import {AlertMessage} from "@/components/ui/alert-message.tsx";
-import {Button} from "@/components/ui/button.tsx";
+import {AlertMessage} from "@/components/ui/alert-message.jsx";
+import {Button} from "@/components/ui/button.jsx";
 import {Link, useNavigate, useParams} from "react-router-dom";
 
 const ResetPassword = () => {

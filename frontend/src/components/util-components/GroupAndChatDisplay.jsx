@@ -3,11 +3,11 @@ import {
     Video,
      Image, Headphones
 } from "lucide-react";
-import {AvatarImage,AvatarFallback,Avatar} from "../ui/avatar";
-import {Badge} from "../ui/badge";
+import {AvatarImage,AvatarFallback,Avatar} from "../ui/avatar.jsx";
+import {Badge} from "../ui/badge.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
-import {Checkbox} from "../ui/checkbox";
+import {Checkbox} from "../ui/checkbox.jsx";
 import {useNavigate} from "react-router-dom";
 
 function GroupAndChatDisplay({group,conversation,handleChatToggle,selectedItems}) {
@@ -101,7 +101,7 @@ function GroupAndChatDisplay({group,conversation,handleChatToggle,selectedItems}
         >
                 <div className="flex items-center gap-4">
                     <div className="relative">
-                        <Avatar className="w-12 h-12">
+                        <Avatar className="w-12 h-12" >
                             <AvatarImage src={isGroup?group.image:user.profile_pic}/>
                             <AvatarFallback
                                 className="bg-primary text-primary-foreground font-medium">

@@ -1,13 +1,15 @@
 import React from 'react';
-import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar";
-import {Button} from "../ui/button";
+import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar.jsx";
+import {Button} from "../ui/button.jsx";
 import {Info, Phone, UserMinus, UserPlus, Video} from "lucide-react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
-import {useParams} from "react-router-dom";
+import {useNavigate, useParams} from "react-router-dom";
 import useAddFriend from '../../hooks/USER/USER_RELATED/useAddFriend.jsx'
 import useRemoveFriend from '../../hooks/USER/USER_RELATED/useRemoveFriend.jsx'
-import {Badge} from "../ui/badge";
+import {Badge} from "../ui/badge.jsx";
+import CallManager from "../calls/CallManager.jsx";
+import {useCallContext} from "../../context/useCallContext.jsx";
 
 function UserInfo({setRightOpen,rightOpen}) {
     const {authUser} = useAuthContext()
@@ -32,10 +34,14 @@ function UserInfo({setRightOpen,rightOpen}) {
         return friend ? true : false
     }
 
+    const navigate = useNavigate()
+
+    const {triggerOutgoingCall} = useCallContext()
+
     return (
         <div className="p-4 border-b border-border bg-card">
             <div className="flex items-center justify-between">
-                <div className="flex items-start gap-3">
+                <div onClick={() => navigate('/profile/'+user.id)} className="cursor-pointer flex items-start gap-3">
                     <Avatar className="w-12 h-12">
                         <AvatarImage src={user.profile_pic}/>
                         <AvatarFallback className="bg-primary text-primary-foreground">
@@ -71,17 +77,20 @@ function UserInfo({setRightOpen,rightOpen}) {
                             <UserMinus className="w-4 h-4"/>
                         </Button>
                     }
-                    <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
-                        <Phone className="w-4 h-4"/>
-                    </Button>
-                    <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
-                        <Video className="w-4 h-4"/>
-                    </Button>
+                    <div>
+                        <Button onClick={() => triggerOutgoingCall(user,'voice')} variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                          <Phone className="w-4 h-4" />
+                        </Button>
+                        <Button onClick={() => triggerOutgoingCall(user,'video')} variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                          <Video className="w-4 h-4" />
+                        </Button>
+                      </div>
                     <Button  onClick={() => setRightOpen((prev) => !prev)} variant="ghost" size="sm"  className={`text-muted-foreground ${rightOpen ? 'text-foreground bg-accent':''} hover:text-foreground`}>
                         <Info className="w-4 h-4"/>
                     </Button>
                 </div>
             </div>
+
         </div>
     );
 }

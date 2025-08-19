@@ -1,3 +1,4 @@
+from django.db.models.functions import Lower
 from django.utils import timezone
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
@@ -2571,3 +2572,13 @@ def getConversationById(request, convId):
     }
     return JsonResponse(conv_data, status=200)
 
+
+def getUsersBySearch(request,searchQuery):
+    if request.method == 'GET':
+        users = User.objects.annotate(lower_fullname=Lower('fullname')).filter(lower_fullname__icontains=searchQuery.lower())
+        if not users.exists():
+            return JsonResponse([],safe=False, status=200)
+        usersJson = [toJson(user,user) for user in users]
+        return JsonResponse(usersJson, safe=False,status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)

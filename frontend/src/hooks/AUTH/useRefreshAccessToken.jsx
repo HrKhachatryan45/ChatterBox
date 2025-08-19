@@ -5,7 +5,6 @@ const useRefreshAccessToken = () => {
     const {getCookie} = useGetCookie()
     const {setAuthUser,authUser} = useAuthContext()
     const refreshAccessToken = async () => {
-        console.log('refresh')
         try {
             const csrftoken =  getCookie('csrftoken')
             const response = await fetch('/auth/refresh/accessToken',{

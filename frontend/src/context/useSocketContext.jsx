@@ -31,7 +31,9 @@ export const SocketContextProvider = ({ children }) => {
 
         const initializeWebSocket = () => {
             try {
-                const wsUrl = `ws://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`;
+                // const wsUrl = `wss://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`; //when we deploy it on ngrok use wss for secure
+
+                const wsUrl = `wss://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`;
                 const newSocket = new WebSocket(wsUrl);
 
                 newSocket.onopen = () => {
@@ -185,9 +187,12 @@ export const SocketContextProvider = ({ children }) => {
                             const { conv_data: conv, action } = message;
                             if (action === 'deleted'){
                                 if (conv.convId){
+                                    let msgs = user.user.conv_messages
+                                    let updatedMessages = msgs.filter((msg) => msg.conversationId !== conv.convId)
                                 let convs = user.user.conversations.filter((convX) => convX.id != conv.convId)
                                   const updatedUser = {
                                     ...user.user,
+                                    conv_messages:updatedMessages,
                                     conversations: convs
                                 }
                                 localStorage.setItem('user', JSON.stringify({
@@ -274,7 +279,11 @@ export const SocketContextProvider = ({ children }) => {
                         if (updatedGroups) {
                             console.log('Updated groups:', updatedGroups);
                             const updatedUser = { ...currentUser, groups: updatedGroups };
-
+                            if (action === 'deleted'){
+                                let msgs = user.user.group_messages
+                                let updatedMessages = msgs.filter((msg) => msg.groupId !== group.id)
+                                updatedUser.group_messages =updatedMessages
+                            }
                             // Update state and storage
                             const updatedAuth = {
                                 user: updatedUser,

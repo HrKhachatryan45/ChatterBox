@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pin, X } from 'lucide-react';
-import { Button } from "../ui/button";
+import { Button } from "../ui/button.jsx";
 
 const PinnedMessage = ({ pinnedMessage, onClose, onScrollToMessage,messages }) => {
   if (!pinnedMessage) return null;

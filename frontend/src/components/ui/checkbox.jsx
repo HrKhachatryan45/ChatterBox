@@ -2,12 +2,10 @@ import * as React from "react"
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox"
 import { Check } from "lucide-react"
 
-import { cn } from "@/lib/utils"
+import { cn } from "@/lib/utils.js"
 
-const Checkbox = React.forwardRef<
-  React.ElementRef<typeof CheckboxPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof CheckboxPrimitive.Root>
->(({ className, checked,onChange,...props }, ref) => {
+const Checkbox = React.forwardRef(
+    ({ className, checked,onChange,...props }, ref) => {
   return (
       <CheckboxPrimitive.Root
           ref={ref}

@@ -134,3 +134,10 @@ All colors MUST be HSL.
     @apply bg-background text-foreground;
   }
 }
+.otp-input::selection{
+  background:#090415 ;
+  color: white;
+}
+.otp-input{
+  caret-color: white;
+}

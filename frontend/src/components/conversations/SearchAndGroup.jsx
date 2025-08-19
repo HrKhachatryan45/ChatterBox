@@ -1,6 +1,6 @@
 import React from 'react';
 import {Search} from "lucide-react";
-import {Input} from "../ui/input";
+import {Input} from "../ui/input.jsx";
 import CreateGroupDialog from "../util-components/CreateGroupDialog.jsx";
 
 function SearchAndGroup({setSearchQuery}) {

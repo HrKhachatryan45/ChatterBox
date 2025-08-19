@@ -77,6 +77,7 @@ function Conversations({onToggleNav}) {
           >
             <MessageCircle className="w-5 h-5 text-white" />
           </Button>
+
           <h1 className="text-white font-semibold text-lg">Messages</h1>
         </div>
         

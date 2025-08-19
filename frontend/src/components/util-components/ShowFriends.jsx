@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Button } from "../ui/button";
+import { Button } from "../ui/button.jsx";
 import {
     Trash2, Loader2
 } from "lucide-react";

@@ -1,15 +1,15 @@
 import {useEffect, useState} from "react";
 import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button.tsx";
-import { Input } from "@/components/ui/input.tsx";
-import { Label } from "@/components/ui/label.tsx";
-import { Checkbox } from "@/components/ui/checkbox.tsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Input } from "@/components/ui/input.jsx";
+import { Label } from "@/components/ui/label.jsx";
+import { Checkbox } from "@/components/ui/checkbox.jsx";
 import {Eye, EyeOff, Mail, Lock, MessageCircle, Loader2} from "lucide-react";
 import {useGoogleLogin} from "@react-oauth/google";
 import useSendVerificationLink from '@/hooks/AUTH/useSendVerificationLink.jsx';
 import  useLoginGoogle from "@/hooks/AUTH/useLoginGoogle.jsx";
 import useLogin from "@/hooks/AUTH/useLogin.jsx";
-import {AlertMessage} from "@/components/ui/alert-message.tsx";
+import {AlertMessage} from "@/components/ui/alert-message.jsx";
 
 function Login() {
   const [show,setShow] = useState(false)
@@ -90,9 +90,7 @@ function Login() {
         <div className="w-full max-w-md">
           {/* Mobile Logo */}
           <div className="text-center mb-8 lg:hidden">
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-primary rounded-2xl mb-4">
-              <MessageCircle className="w-8 h-8 text-primary-foreground" />
-            </div>
+            <img src={'/images/icon.svg'} className={'w-16 h-16 inline-flex items-center justify-center mb-4'}/>
             <h1 className="text-2xl font-bold text-foreground">Welcome to ChatterBox</h1>
             <p className="text-muted-foreground mt-2">Sign in to continue conversations</p>
           </div>

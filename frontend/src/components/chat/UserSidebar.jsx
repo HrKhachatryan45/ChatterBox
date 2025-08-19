@@ -1,6 +1,5 @@
 import React, {useEffect, useState} from "react";
 import {
-    X,
     Phone,
     Mail,
     Calendar,
@@ -12,21 +11,21 @@ import {
     Image,
     Play,
     Download,
-    Menu,
-    Loader2, LogOut, Ban, UserPlus, UserMinus
+    Loader2, Ban, UserPlus, UserMinus, ExternalLink, Trash2
 } from "lucide-react";
-import { Button } from "@/components/ui/button.tsx";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.tsx";
+import { Button } from "@/components/ui/button.jsx";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.jsx";
 import { Separator } from "@/components/ui/separator.tsx";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area.tsx";
 import  MediaCarousel  from "../util-components/MediaCarousel.jsx";
-import {useParams} from "react-router-dom";
+import {useNavigate, useParams} from "react-router-dom";
 import {useAuthContext} from '@/context/useAuthContext.jsx'
 import useGetLinkDetails from "../../hooks/USER/USER_RELATED/useGetLinkDetails.jsx";
 import EditChatPopup from "../util-components/EditChatPopup.jsx";
 import useAddFriend from "../../hooks/USER/USER_RELATED/useAddFriend.jsx";
 import useRemoveFriend from "../../hooks/USER/USER_RELATED/useRemoveFriend.jsx";
 import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
+import useDeleteConversation from "../../hooks/USER/CONVERSATION/useDeleteConversation.jsx";
 
  function UserSidebar() {
   const {authUser} = useAuthContext()
@@ -149,21 +148,28 @@ import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
         return friend ? true : false
     }
 
+    const navigate = useNavigate()
+
+      const {deleteConversation} = useDeleteConversation()
+
+    const handleDeleteConversation = async () => {
+        await deleteConversation(conversation.id)
+    }
 
   return (
-    <div className="w-80 h-full bg-card border-l border-border flex flex-col overflow-auto relative">
+    <ScrollArea className="w-80 h-full bg-card border-l border-border flex flex-col overflow-auto relative">
       {/* Profile Header */}
       <div className="p-6 text-center">
-        <Avatar className="w-24 h-24 mx-auto mb-4">
-          <AvatarImage src={user.profile_pic} />
-          <AvatarFallback className="bg-primary text-primary-foreground text-2xl">
-            {user.fullname.charAt(0)}
-          </AvatarFallback>
-        </Avatar>
-        
-        <h2 className="text-xl font-semibold text-foreground mb-3">
-          {user.fullname}
-        </h2>
+            <Avatar className="w-24 h-24 mx-auto mb-4">
+              <AvatarImage src={user.profile_pic} />
+              <AvatarFallback className="bg-primary text-primary-foreground text-2xl">
+                {user.fullname.charAt(0)}
+              </AvatarFallback>
+            </Avatar>
+
+            <h2 className="text-xl font-semibold flex items-center justify-center text-foreground mb-3 hover:underline hover:text-blue-500 hover:cursor-pointer" onClick={() => navigate('/profile/'+user.id)}>
+              {user.fullname}    <ExternalLink className={'w-5 h-5 ml-2'} />
+            </h2>
         {user?.profession && <p className="text-muted-foreground text-sm mb-4">
           {user?.profession}
         </p>}
@@ -415,6 +421,13 @@ import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
                 <Ban className="w-5 h-5 mr-3 text-destructive group-hover:scale-110 transition-transform" />
                 <p className="text-destructive font-medium group-hover:text-destructive/90">Block User</p>
      </div>}
+
+        <Separator/>
+
+         <div onClick={handleDeleteConversation} className="flex items-center justify-center p-3  hover:bg-destructive/10 transition-colors cursor-pointer group">
+                <Trash2 className="w-5 h-5 mr-3 text-destructive group-hover:scale-110 transition-transform" />
+                <p className="text-destructive font-medium group-hover:text-destructive/90">Delete Chat</p>
+     </div>
         <Separator/>
            {isFriend(user.id) ?    <div onClick={handleRemoveFriend} className="flex items-center justify-center p-3  hover:bg-destructive/10 transition-colors cursor-pointer group">
                 <UserMinus className="w-5 h-5 mr-3 text-destructive group-hover:scale-110 transition-transform" />
@@ -425,7 +438,7 @@ import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
                 <p className="text-primary font-medium group-hover:text-primary/90">Add Friend</p>
      </div>
            }
-    </div>
+    </ScrollArea>
   );
 }
 export default UserSidebar

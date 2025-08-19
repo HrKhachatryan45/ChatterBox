@@ -10,7 +10,7 @@ import useGetUserById from '@/hooks/USER/USER_RELATED/useGetUserById'
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import useAddMembersToGroup from "../../hooks/USER/GROUP/useAddMembersToGroup.jsx";
 import {useParams} from "react-router-dom";
-import {AvatarImage} from "../ui/avatar";
+import {AvatarImage} from "../ui/avatar.jsx";
 
 
 function AddNewMembers({members}) {

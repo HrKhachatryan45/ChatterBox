@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, forwardRef } from 'react';
-import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar";
+import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar.jsx";
 import { useAuthContext } from "../../context/useAuthContext.jsx";
 import VoicemailPlayer from "react-voicemail-player";
 import {
@@ -26,7 +26,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent
 } from "../ui/dropdown-menu";
-import {Button} from "../ui/button";
+import {Button} from "../ui/button.jsx";
 import useDeleteMessage from "../../hooks/USER/MESSAGE/useDeleteMessage.jsx";
 import useDeleteMedia from "../../hooks/USER/MESSAGE/useDeleteMedia.jsx";
 import usePinMessage from "../../hooks/USER/MESSAGE/usePinMessage.jsx";
@@ -51,7 +51,36 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
   const { markAsRead } = useMarkMessageAsRead();
   const localRef = useRef();
 
-  // Combine forwarded ref with local ref
+  const renderMessageWithLinks = () => {
+  const linkRegex = /(?:https?|ftp|mailto):\/\/[^\s/$.?#].[^\s]*/g;
+
+  const messageParts = [];
+  let currentPlaceIndex = 0;
+
+  const linksX = message.message.match(linkRegex);
+
+  if (linksX?.length > 0) {
+    for (const link of linksX) {
+      const linkStartIndex = message.message.indexOf(link, currentPlaceIndex);
+      if (linkStartIndex > currentPlaceIndex) {
+        messageParts.push(message.message.slice(currentPlaceIndex, linkStartIndex));
+      }
+      messageParts.push(
+        <a key={link} href={link} target="_blank" className={`underline`} rel="noopener noreferrer">
+          {link}
+        </a>
+      );
+      currentPlaceIndex = linkStartIndex + link.length;
+    }
+  }
+
+  if (currentPlaceIndex < message.message.length) {
+    messageParts.push(message.message.slice(currentPlaceIndex));
+  }
+
+  return <span>{messageParts}</span>;
+};
+
   const setRefs = (node) => {
     localRef.current = node;
     if (typeof ref === 'function') {
@@ -592,7 +621,7 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                               <div className={`px-4 py-2 w-fit relative rounded-2xl ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-foreground rounded-bl-md'}`}>
-                                {message.message}
+                                {renderMessageWithLinks(message.message)}
                                 {message.reactions && message.reactions.length > 0 && (
                                   <div className={`absolute ${isFromMe?'right-0':'left-0'}  bottom-[-20px] flex flex-wrap gap-1 mt-2 ${isFromMe ? 'justify-end' : 'justify-start'}`}>
                                       <DropdownMenu >

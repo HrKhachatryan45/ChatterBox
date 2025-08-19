@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {Edit, Upload, Image, Wallpaper, Loader2,Trash2} from "lucide-react";
-import {AlertMessage} from "../ui/alert-message";
+import {AlertMessage} from "../ui/alert-message.jsx";
 import useChangeConvWallpaper from "../../hooks/USER/CONVERSATION/useChangeConvWallpaper.jsx";
 
 function EditChatPopup({conv}) {

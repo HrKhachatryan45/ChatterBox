@@ -1,12 +1,12 @@
 import React, {useEffect, useState} from 'react';
-import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar";
+import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar.jsx";
 import {useNavigate} from "react-router-dom";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
-import {Badge} from "../ui/badge";
+import {Badge} from "../ui/badge.jsx";
 import {Archive, Headphones, Image, LogOut, MoreVertical, Pin, PinOff, Trash2, Video} from "lucide-react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
-import {Button} from "../ui/button";
+import {Button} from "../ui/button.jsx";
 import usePinGroup from "../../hooks/USER/GROUP/usePinGroup.jsx";
 import useUnPinGroup from "../../hooks/USER/GROUP/useUnPinGroup.jsx";
 import useArchiveConversation from "../../hooks/USER/CONVERSATION/useArchiveConversation.jsx";

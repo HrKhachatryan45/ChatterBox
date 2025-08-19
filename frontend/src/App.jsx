@@ -11,16 +11,32 @@ import  Archive  from "./pages/user-pages/Archive.jsx";
 import  Search  from "./pages/user-pages/Search.jsx";
 import  Settings  from "./pages/user-pages/Settings.jsx";
 import  UserProfile  from "./pages/user-pages/UserProfile.jsx";
-import  Profile  from "./pages/user-pages/Profile.jsx";
 import {useAuthContext} from "@/context/useAuthContext";
 import ForgotPassword from "@/pages/auth-pages/ForgotPassword.jsx";
 import ResetPassword from "@/pages/auth-pages/ResetPassword.jsx";
+import CallManager from "./components/calls/CallManager.jsx";
+import {useCallContext} from "./context/useCallContext.jsx";
+import {useGroupCallContext} from "./context/useGroupCallContext.jsx";
+import CallGroupManager from "./components/calls/CallGroupManager.jsx";
+import useGetCRSF from "./hooks/CSRF/useGetCRSF.jsx";
+import {useEffect} from "react";
 
 
 const App = () => {
   const {authUser} = useAuthContext()
+  const {callState} = useCallContext()
+  const {callState:groupState} = useGroupCallContext()
+  const {getCSRF} = useGetCRSF()
+
+  useEffect(() => {
+    const setUpCsrfToken = async () => {
+      await getCSRF()
+    }
+    setUpCsrfToken()
+  },[])
+
   return (
-      <BrowserRouter>
+      <>
         <Routes>
           <Route path={'/conversation/:convId'} element={!authUser?<Navigate to={'/login'}/>:<Index/>}/>
           <Route path={'/group/:groupId'} element={!authUser?<Navigate to={'/login'}/>:<Index/>}/>
@@ -37,11 +53,11 @@ const App = () => {
           <Route path="/notifications" element={authUser?<Notifications />:<Navigate to={'/'}/>} />
           <Route path="/forgot-password" element={!authUser?<ForgotPassword />:<Navigate to={'/'}/>} />
           <Route path="/reset-password/:uid64/:token" element={!authUser?<ResetPassword />:<Navigate to={'/'}/>} />
-
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
-      </BrowserRouter>
+        {authUser && callState?.callType && <CallManager />}
+        {authUser && groupState?.callType && <CallGroupManager />}
+      </>
   )
 }
 
