@@ -22,8 +22,9 @@ import useArchiveConversation from "../../hooks/USER/CONVERSATION/useArchiveConv
 import usePinConversation from "../../hooks/USER/CONVERSATION/usePinConversation.jsx";
 import useUnPinConversation from "../../hooks/USER/CONVERSATION/useUnPinConversation.jsx";
 import useDeleteConversation from "../../hooks/USER/CONVERSATION/useDeleteConversation.jsx";
+import useRestoreConversation from "../../hooks/USER/CONVERSATION/useRestoreConversation.jsx";
 
-function Conversation({conversation}) {
+function Conversation({conversation,setLeftSidebarOpen}) {
 
     const {authUser} = useAuthContext()
     const userId = authUser?.user?.id
@@ -154,6 +155,11 @@ function Conversation({conversation}) {
     const handleArchiveConversation = async () => {
         await archiveConversation(conversation.id)
     }
+    const {restoreConversation} = useRestoreConversation()
+
+      const handleUnArchiveConversation = async () => {
+        await restoreConversation(conversation.id)
+    }
 
     const {pinConversation} = usePinConversation()
 
@@ -178,7 +184,10 @@ function Conversation({conversation}) {
 
     return (
         <div
-            onClick={() => navigate('/conversation/' + conversation.id)}
+            onClick={() =>{
+                setLeftSidebarOpen(false)
+                navigate('/conversation/' + conversation.id)
+            }}
             key={conversation.id}
             className={`p-4 border-b border-white/10 hover:bg-white/10 ${conversation.is_pinned.includes(authUser.user.id) ? 'bg-white/10':''} cursor-pointer transition-colors group`}
         >
@@ -258,7 +267,7 @@ function Conversation({conversation}) {
                                     <span className="font-medium">Pin chat</span>
                                 </DropdownMenuItem>}
 
-                                 {!conversation.is_archived.includes(authUser.user.id) && <DropdownMenuItem
+                                 {!conversation.is_archived.includes(authUser.user.id) ? <DropdownMenuItem
                                      onClick={(ev) => {
                                          ev.stopPropagation()
                                          handleArchiveConversation()
@@ -267,6 +276,15 @@ function Conversation({conversation}) {
                                 >
                                     <Archive className="mr-3 h-4 w-4 text-blue-500" />
                                     <span className="font-medium">Archive chat</span>
+                                </DropdownMenuItem>: <DropdownMenuItem
+                                     onClick={(ev) => {
+                                         ev.stopPropagation()
+                                         handleUnArchiveConversation()
+                                     }}
+                                    className="cursor-pointer hover:bg-blue-500/10 focus:bg-blue-500/10 rounded-lg mx-1 my-0.5 transition-colors"
+                                >
+                                    <Archive className="mr-3 h-4 w-4 text-blue-500" />
+                                    <span className="font-medium">Unarchive chat</span>
                                 </DropdownMenuItem>}
 
                                 <DropdownMenuItem

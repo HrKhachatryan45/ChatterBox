@@ -12,11 +12,11 @@ function WelcomeScreen({ username  }) {
                 </div>
 
                 {/* Welcome Message */}
-                <h2 className="text-2xl lg:text-3xl font-semibold text-foreground mb-3">
+                <h2 className="text-lg sm:text-xl md:text-2xl lg:text-3xl xl:text-3xl font-semibold text-foreground mb-3">
                     Welcome to ChatterBox, {username}
                 </h2>
 
-                <p className="text-lg text-muted-foreground">
+                <p className="xl:text-lg lg:text-lg md:text-md sm:text-md text-sm text-muted-foreground">
                     Select a conversation or group to start chatting!
                 </p>
             </div>

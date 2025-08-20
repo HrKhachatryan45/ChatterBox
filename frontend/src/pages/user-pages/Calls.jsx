@@ -2,18 +2,22 @@ import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
-import { ScrollArea } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.jsx";
 import { Search, Phone, Video, PhoneCall, PhoneIncoming, PhoneMissed, Clock } from "lucide-react";
 import {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
+import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+import {useSocketContext} from "../../context/useSocketContext.jsx";
+import {useCallContext} from "../../context/useCallContext.jsx";
+import {useGroupCallContext} from "../../context/useGroupCallContext.jsx";
 
 
 function Calls() {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all');
   const {authUser} = useAuthContext()
-  const [activeType,setActiveType] = useState('group')
+  const [activeType,setActiveType] = useState('all')
 
   const [calls,setCalls] = useState(authUser?.user?.calls || [])
 
@@ -31,7 +35,7 @@ function Calls() {
         (activeTab === 'video' && call.type === 'video') ||
         (activeTab === 'voice' && call.type === 'voice');
         let type = ( activeType ===  'group' && group ) ||
-            (activeType === 'conv' && conv)
+            (activeType === 'conv' && conv ) || activeType === 'all'
         return matchesQuery && matchesTab && type;
     });
       setCalls(filteredCalls)
@@ -77,11 +81,17 @@ function Calls() {
     return callType === 'video' ? <Video className="w-4 h-4" /> : <Phone className="w-4 h-4" />;
   };
 
+  const {onlineUsers} = useSocketContext()
+
+    const {triggerOutgoingCall} = useCallContext()
+    const {triggerOutgoingGroupCall} = useGroupCallContext()
+
   return (
     <div className="flex h-screen bg-background overflow-hidden">
       <NavigationSidebar />
-      
-      <div className="flex-1 flex flex-col">
+      {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
+
+      {onlineUsers && onlineUsers.length > 0 &&  <div className="flex-1 flex flex-col">
         {/* Header */}
         <div className="border-b border-border p-6 bg-card">
           <h1 className="text-2xl font-semibold text-foreground mb-4">Calls</h1>
@@ -96,18 +106,20 @@ function Calls() {
               className="pl-10"
             />
           </div>
-
-          {/* Quick Actions */}
-          <div className="flex gap-2">
-            <Button onClick={() => setActiveType('group')} size="sm" className={`flex items-center gap-2 ${activeType === 'group' ? '' : 'bg-background text-black'}`}>
-              <Phone className="w-4 h-4" />
-              Group Calls
-            </Button>
-            <Button onClick={() => setActiveType('conv')} size="sm" variant="outline" className={`flex items-center gap-2  ${activeType === 'conv' ? 'bg-primary text-white' : ''}`}>
-              <Video className="w-4 h-4" />
-              Conversation Calls
-            </Button>
-          </div>
+            <div className="flex flex-wrap gap-2 justify-start">
+              <Button onClick={() => setActiveType('all')} size="sm" className={`flex items-center gap-2 ${activeType === 'all' ? '' : 'bg-background text-black'}`}>
+                <Phone className="w-4 h-4" />
+                All Calls
+              </Button>
+              <Button onClick={() => setActiveType('group')} size="sm" className={`flex items-center gap-2 ${activeType === 'group' ? '' : 'bg-background text-black'}`}>
+                <Phone className="w-4 h-4" />
+                Group Calls
+              </Button>
+              <Button onClick={() => setActiveType('conv')} size="sm" variant="outline" className={`flex items-center gap-2 ${activeType === 'conv' ? 'bg-primary text-white' : ''}`}>
+                <Video className="w-4 h-4" />
+                Conversation Calls
+              </Button>
+            </div>
         </div>
 
         {/* Tabs */}
@@ -171,10 +183,10 @@ function Calls() {
                         </div>
 
                         <div className="flex gap-2">
-                          <Button size="sm" variant="ghost" className="p-2">
+                          <Button onClick={() => isGroup?triggerOutgoingGroupCall(group,'voice'):triggerOutgoingCall(otherUserConv,'voice',conv.id)} size="sm" variant="ghost" className="p-2">
                             <Phone className="w-4 h-4" />
                           </Button>
-                          <Button size="sm" variant="ghost" className="p-2">
+                          <Button onClick={() => isGroup?triggerOutgoingGroupCall(group,'video'):triggerOutgoingCall(otherUserConv,'video',conv.id)} size="sm" variant="ghost" className="p-2">
                             <Video className="w-4 h-4" />
                           </Button>
                         </div>
@@ -187,7 +199,7 @@ function Calls() {
             </ScrollArea>
           </TabsContent>
         </Tabs>
-      </div>
+      </div>}
     </div>
   );
 }

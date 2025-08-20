@@ -19,7 +19,6 @@ function GroupAndChatDisplay({group,conversation,handleChatToggle,selectedItems}
 
      const [lastMessage,setLastMessage] = useState("")
      let messages = isGroup ? authUser.user.group_messages?.filter((msg) => msg.groupId === group.id) : authUser.user.conv_messages?.filter((msg) => msg.conversationId === conversation.id);
-    console.log(messages,848)
     useEffect(() => {
         let msg_d;
         const msg = messages[messages?.length - 1];

@@ -3,13 +3,12 @@ from django.utils import timezone
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
-from django.http import JsonResponse, HttpResponse
+from django.http import JsonResponse
 from cloudinary.uploader import upload_large
 from ..utils import convertToNormalObj,toJson,emitSocketMessage
 from ..models import User,Conversation,Message,MessageMedia,Group,Notification,Reaction
 import uuid
 import json
-from ..websockets.consumers import ChatConsumer
 import random
 from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
@@ -654,7 +653,6 @@ def restoreConversationsAndGroups(request):
                 conversations.update(is_archived=F('is_archived') - str(user.id))
 
             if len(groupIds) > 0:
-                print(groupIds,8)
                 groups = Group.objects.filter(
                     id__in=groupIds,
                     members=user

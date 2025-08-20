@@ -33,7 +33,7 @@ export const SocketContextProvider = ({ children }) => {
             try {
                 // const wsUrl = `wss://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`; //when we deploy it on ngrok use wss for secure
 
-                const wsUrl = `wss://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`;
+                const wsUrl = `ws://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`;
                 const newSocket = new WebSocket(wsUrl);
 
                 newSocket.onopen = () => {

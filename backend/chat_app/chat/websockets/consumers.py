@@ -7,7 +7,6 @@ from asgiref.sync import sync_to_async
 import json
 import logging
 from channels.generic.websocket import AsyncWebsocketConsumer
-from django.contrib.messages import success
 from django.utils import timezone
 
 redis_uri = os.getenv('REDIS_URI')
@@ -41,8 +40,18 @@ def create_new_group_call(hostId,groupId,type):
 
     except Exception as e:
         print(e)
-
-
+@sync_to_async
+def create_new_p2p_call(hostId, conversationId, type):
+    try:
+        from ..models import Call
+        call = Call.objects.create(
+            hostId=hostId,
+            conversationId=conversationId,
+            type=type
+        )
+        return str(call.id)
+    except Exception as e:
+        print(e)
 @sync_to_async
 def update_group_call(callId,status,duration):
     try:
@@ -56,6 +65,59 @@ def update_group_call(callId,status,duration):
             call.save()
     except  Call.DoesNotExist:
         print(f'Call {callId} does not exist')
+@sync_to_async
+def get_call(callId):
+    try:
+        from ..models import Call
+        call = Call.objects.get(id=uuid.UUID(callId))
+        call_obj = {
+            'id': str(call.id),
+            'hostId': str(call.hostId),
+            'groupId': str(call.groupId),
+            'conversationId': str(call.conversationId),
+            'type': str(call.type),
+            'duration': str(call.duration),
+            'status': str(call.status),
+            'created_at': str(call.created_at),
+        }
+        return  call_obj
+    except Call.DoesNotExist:
+        print(f'Group {callId} does not exist')
+
+@sync_to_async
+def create_conversation(senderId,receiverId):
+    try:
+        from ..models import Conversation,User
+        from ..utils import toJson
+        try:
+            sender =  User.objects.get(id=senderId)
+            receiver = User.objects.get(id=receiverId)
+        except User.DoesNotExist:
+            print('no users')
+
+        conv = Conversation.objects.filter(
+            participants=sender
+        ).filter(
+            participants=receiver
+        ).first()
+
+        if not conv:
+            conv = Conversation.objects.create()
+            conv.participants.add(sender, receiver)
+
+        participants = [toJson(user, user) for user in conv.participants.all()]
+        conv_data = {
+            'id': str(conv.id),
+            'participants': participants,
+            'is_pinned': conv.is_pinned,
+            'is_archived': conv.is_archived,
+            'wallpaper': conv.wallpaper.url if conv.wallpaper else None,
+            'wallpaper_gradient': conv.wallpaper_gradient,
+            'created_at': conv.created_at.isoformat()
+        }
+        return conv_data
+    except Exception as e:
+        print(e)
 
 class ChatConsumer(AsyncWebsocketConsumer):
     async def connect(self):
@@ -344,8 +406,32 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def initiate_call(self, data):
         receiver_id = data.get('receiver_id')
         offer = data.get('offer')
+        conv_id = data.get('conv_id')
+        call_type = data.get('call_type')
+
+        if not conv_id:
+            conversation = await create_conversation(self.user_id,receiver_id)
+            await self.channel_layer.send(self.channel_name, {
+                "type": "call.send",
+                'action': 'convAdded',
+                'data': conversation
+            })
+
+        callId = await create_new_p2p_call(self.user_id, conv_id or conversation['id'], call_type)
+
         receiver_channel = await self.getReceiverChannelName(receiver_id)
+        if not conv_id:
+            await self.channel_layer.send(receiver_channel, {
+                "type": "call.send",
+                'action': 'convAdded',
+                'data': conversation
+            })
         if receiver_channel:
+            await redis_client.hset(REDIS_ACTIVE_CALLS, conv_id or conversation['id'], json.dumps({
+                'id': callId,
+                'host_id': self.user_id,
+                'call_type': call_type,
+            }))
             offer_data = {
                 'sdp': offer.get('sdp'),
                 'type': offer.get('type')
@@ -354,9 +440,12 @@ class ChatConsumer(AsyncWebsocketConsumer):
             await self.channel_layer.send(receiver_channel, {
                 "type": "call.send",
                 'action': 'incomingCall',
-                'data': {'caller_id': self.user_id,'offer':offer_data}  # Send offer data as a plain object
+                'data': {'caller_id': self.user_id,'offer':offer_data,'conv_id':conv_id or conversation['id']}
             })
         else:
+            await update_group_call(callId, 'failure', None)
+            await redis_client.hdel(REDIS_ACTIVE_CALLS, conv_id or conversation['id'])
+
             await self.channel_layer.send(self.channel_name, {
                 "type": "call.send",
                 'action': 'callError',
@@ -364,15 +453,15 @@ class ChatConsumer(AsyncWebsocketConsumer):
             })
 
     async def answer_call(self, data):
-        # Get the caller's user_id
-
         receiver_id = data.get('receiver_id')
         answer = data.get('answer')
+        conv_id = data.get('conv_id')
 
-        # Check if the caller is online
         caller_channel = await self.getReceiverChannelName(receiver_id)
 
-        print(caller_channel,481215)
+        existing_data = await redis_client.hget(REDIS_ACTIVE_CALLS, conv_id)
+        existing_data = json.loads(existing_data) if existing_data else {}
+
         if caller_channel:
 
             await self.channel_layer.send(caller_channel, {
@@ -380,6 +469,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'action': 'answeredCall',
                 'data': {'receiver_id': self.user_id,'answer':answer}  # The user initiating the call
             })
+            await update_group_call(existing_data['id'],'success',None)
 
         else:
             # Handle case where the caller is not online
@@ -388,20 +478,41 @@ class ChatConsumer(AsyncWebsocketConsumer):
                 'action': 'callError',
                 'data': {'message': 'Caller is not online'}
             })
+            await update_group_call(existing_data['id'],'failure',None)
+
 
     async def reject_call(self,data):
         caller_id = data.get('caller_id')
         status = data.get('status')
+        conv_id = data.get('conv_id')
 
         caller_channel = await self.getReceiverChannelName(caller_id)
+        activeCall = await redis_client.hget(REDIS_ACTIVE_CALLS, conv_id)
+        activeCall = json.loads(activeCall) if activeCall else {}
+        await update_group_call(activeCall.id, 'failure', None)
+
+        callToSend = await get_call(activeCall['id'])
+
+        await redis_client.hdel(REDIS_ACTIVE_CALLS, conv_id)
+
+        await self.channel_layer.send(self.channel_name, {
+            "type": "call.send",
+            'action': 'callUpdatedForSection',
+            'data': callToSend
+        })
+        await self.channel_layer.send(caller_channel, {
+            "type": "call.send",
+            'action': 'callUpdatedForSection',
+            'data': callToSend
+        })
+
         if caller_channel:
             await self.channel_layer.send(caller_channel, {
                 "type": "call.send",
                 'action': 'rejectedCall',
-                'data':{'receiver_id':self.user_id,'status':status}  # The user initiating the call
+                'data':{'receiver_id':self.user_id,'status':status}
             })
         else:
-            # Handle case where the caller is not online
             await self.channel_layer.send(self.channel_name, {
                 "type": "call.send",
                 'action': 'callError',
@@ -411,15 +522,36 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def hang_up_call(self, data):
         receiver_id = data.get('receiver_id')
         caller_id = data.get('caller_id')
-        print(receiver_id,458)
+        duration = data.get('duration')
+        conv_id = data.get('conv_id')
+
+        activeCall = await redis_client.hget(REDIS_ACTIVE_CALLS, conv_id)
+        activeCall = json.loads(activeCall) if activeCall else {}
         receiver_channel = await self.getReceiverChannelName(receiver_id)
-        print(receiver_channel,451)
+        await update_group_call(activeCall['id'], None, duration)
+        callToSend = await get_call(activeCall['id'])
+
+        await redis_client.hdel(REDIS_ACTIVE_CALLS, conv_id)
+
+        await self.channel_layer.send(self.channel_name, {
+            "type": "call.send",
+            'action': 'callUpdatedForSection',
+            'data': callToSend
+        })
+
+        await self.channel_layer.send(receiver_channel, {
+            "type": "call.send",
+            'action': 'callUpdatedForSection',
+            'data': callToSend
+        })
         if receiver_channel:
+
             await self.channel_layer.send(receiver_channel, {
                 'type': 'call.send',
                 'action':'hangupCall',
                 'data':{'receiver_id': receiver_id,'caller_id': caller_id}
             })
+
         else:
             await self.channel_layer.send(self.channel_name, {
                 "type": "call.send",
@@ -677,11 +809,19 @@ class ChatConsumer(AsyncWebsocketConsumer):
         activeCall = json.loads(activeCall) if activeCall else {}
         await update_group_call(activeCall['id'],None,duration)
 
+        callToSend = await get_call(activeCall['id'])
+
+
         await redis_client.hdel(REDIS_ACTIVE_CALLS, group_id)
         group_members = data.get('members',[])
         for member in group_members:
+            member_channel = await self.getReceiverChannelName(str(member))
+            await self.channel_layer.send(member_channel, {
+                "type": "group.call.send",
+                'action': 'callUpdatedForSection',
+                'data': callToSend
+            })
             if member != host_id:
-                member_channel = await self.getReceiverChannelName(str(member))
                 if member_channel:
                     if type == 'endedInOutgoingCall':
                         await self.channel_layer.send(member_channel, {
@@ -737,18 +877,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
                     "answer": answer
                 }
             })
+
     async def getCurrentGroupCall(self,data):
         group_id = data.get('group_id')
-        print(group_id,8458)
         call = await redis_client.hget(REDIS_ACTIVE_CALLS, str(group_id))
         call = json.loads(call) if call else {}
-        print(call,8)
         if not call or len(call) == 0:
             await self.channel_layer.send(self.channel_name, {
                 "type": "group.call.send",
                 "action": "activeGroupCall",
                 "data": {
-                    'activeCall': None
+                        'activeCall': None,
                 }
             })
             return

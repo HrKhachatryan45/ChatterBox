@@ -1,7 +1,7 @@
 import {Bell, MessageSquare, UserPlus, Loader2, Trash2} from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar.jsx";
 import { Button } from "@/components/ui/button.jsx";
-import { ScrollArea } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import React, {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
@@ -9,6 +9,8 @@ import {AvatarImage} from "../../components/ui/avatar.jsx";
 import {Checkbox} from "../../components/ui/checkbox.jsx";
 import useDeleteNotifications from "../../hooks/USER/NOTIFICATION/useDeleteNotifications.jsx";
 import useMarkNotificationsRead from "../../hooks/USER/NOTIFICATION/useMarkNotificationsRead.jsx";
+import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+import {useSocketContext} from "../../context/useSocketContext.jsx";
 
  function Notifications() {
 
@@ -105,13 +107,16 @@ const getNotificationIcon = (type) => {
            }
       }
 
+      const {onlineUsers} = useSocketContext()
+
 
   return (
     <div className="flex h-screen bg-background">
       <NavigationSidebar />
-      <div className="flex-1 flex flex-col">
-        <div className="py-6  max-w-full mx-auto w-full">
-        {/* Header */}
+      {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
+
+    {onlineUsers && onlineUsers.length > 0 &&   <div className="flex-1 h-screen flex flex-col">
+        <div className="py-6  max-w-full mx-auto w-full h-full">
         <div className="flex items-center justify-between mb-6 px-6">
           <div className="flex items-center gap-3">
             <Bell className="w-6 h-6 text-primary" />
@@ -119,7 +124,7 @@ const getNotificationIcon = (type) => {
           </div>
            <section className={'w-fit flex items-center justify-center'}>
              {selectedItems.length > 0 && (
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className=" items-center gap-2 xl:flex lg:flex md:flex sm:hidden hidden flex-wrap">
                 {loadingRead ? <Button variant="outline" size="sm">
                   <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
                   <span className="hidden ">Marking As Read...</span>
@@ -145,9 +150,29 @@ const getNotificationIcon = (type) => {
               </Button> )}
            </section>
         </div>
+        {selectedItems.length > 0 && (
+          <div className="w-full px-2 items-center gap-2 xl:hidden lg:hidden md:hidden sm:flex flex flex-wrap">
+            {loadingRead ? <Button variant="outline" size="sm">
+              <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
+              <span className="hidden ">Marking As Read...</span>
+            </Button>: <Button variant="outline" size="sm" onClick={handleMarkAll} className="flex-1 md:flex-none">
+              <span className="hidden sm:inline">Mark As Read</span>
+              <span className="sm:hidden">Mark As Read</span> ({selectedItems.length})
+            </Button>}
+            {loadingNot ?<Button variant="outline" size="sm"  className="flex-1 md:flex-none">
+              <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
+              Deleting...
+            </Button> : <Button variant="outline" size="sm" onClick={handleDeleteAll} className="flex-1 md:flex-none">
+              <Trash2 className="w-4 h-4 mr-1 md:mr-2" />
+              Delete ({selectedItems.length})
+            </Button>}
+            <Button variant="ghost" size="sm" onClick={clearSelection}>
+              Cancel
+            </Button>
+          </div>
+        )}
 
-        {/* Notifications List */}
-        <ScrollArea className="h-[calc(100vh-120px)] py-3 px-6">
+        <ScrollArea className="h-[calc(100vh-120px)] py-3 xl:px-6 lg:px-6 md:px-4 sm:px-3 px-2">
           <div className="space-y-2">
             {notifications.map((notification) => (
               <div
@@ -157,7 +182,7 @@ const getNotificationIcon = (type) => {
                   !notification.is_read ? 'bg-primary/5 border-primary/20' : 'bg-card border-border'
                 }`}
               >
-                <div className="flex items-start gap-3">
+                <div className="flex items-start xl:gap-3 lg:gap-3 md:gap-3 sm:gap-2 gap-2">
                   <div className="mt-1">
                     {getNotificationIcon(notification.type)}
                   </div>
@@ -170,7 +195,7 @@ const getNotificationIcon = (type) => {
                   </Avatar>
                   
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start justify-between ">
                       <div className="flex-1">
                         <p className="text-sm text-foreground">
                           <span className="font-medium">{notification.sender.fullname}</span>{" "}
@@ -196,7 +221,7 @@ const getNotificationIcon = (type) => {
           </div>
         </ScrollArea>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

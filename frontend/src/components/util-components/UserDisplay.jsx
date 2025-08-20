@@ -23,6 +23,7 @@ import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
 import {useNavigate, useParams} from "react-router-dom";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {Button} from "../ui/button.jsx";
+import {useCallContext} from "../../context/useCallContext.jsx";
 
 function UserDisplay({user,handleMemberToggle,selectedMembers}) {
     const {onlineUsers} = useSocketContext()
@@ -96,7 +97,17 @@ function UserDisplay({user,handleMemberToggle,selectedMembers}) {
         // Navigate to chat with this user
       };
 
-      const handleCallUser = (userId, type) => {
+    const {triggerOutgoingCall} =useCallContext()
+
+
+      const handleCallUser = (userX, type) => {
+        const conversation =  authUser?.user?.conversations?.find((conv) => conv?.participants?.some((ptc) => ptc?.id === userX?.id) && conv?.participants?.some((ptc) => ptc?.id === authUser?.user?.id))
+          if (!conversation){
+            triggerOutgoingCall(userX,type,null)
+              return
+          }
+              triggerOutgoingCall(userX,type,conversation.id)
+
       };
 
       const navigate = useNavigate()
@@ -177,7 +188,7 @@ function UserDisplay({user,handleMemberToggle,selectedMembers}) {
                                   variant="ghost"
                                   size="icon"
                                   className="h-8 w-8 hidden xl:flex lg:flex md:flex sm:flex "
-                                  onClick={() => handleCallUser(user.id, 'voice')}
+                                  onClick={() => handleCallUser(user, 'voice')}
                                 >
                                   <Phone className="w-4 h-4" />
                                 </Button>
@@ -185,7 +196,7 @@ function UserDisplay({user,handleMemberToggle,selectedMembers}) {
                                   variant="ghost"
                                   size="icon"
                                   className="h-8 w-8 hidden xl:flex lg:flex md:flex sm:flex"
-                                  onClick={() => handleCallUser(user.id, 'video')}
+                                  onClick={() => handleCallUser(user, 'video')}
                                 >
                                   <Video className="w-4 h-4" />
                                 </Button>
@@ -227,11 +238,15 @@ function UserDisplay({user,handleMemberToggle,selectedMembers}) {
                                             <MessageCircle className="w-4 h-4 mr-2 "/>
                                             Send Message
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem className={'flex xl:hidden lg:hidden md:hidden sm:hidden'}>
+                                        <DropdownMenuItem
+                                            onClick={() => handleCallUser(user, 'voice')}
+                                            className={'flex xl:hidden lg:hidden md:hidden sm:hidden'}>
                                             <Phone className="w-4 h-4 mr-2 "/>
                                             Voice Call
                                         </DropdownMenuItem>
-                                        <DropdownMenuItem className={'flex xl:hidden lg:hidden md:hidden sm:hidden'}>
+                                        <DropdownMenuItem
+                                            onClick={() => handleCallUser(user, 'video')}
+                                            className={'flex xl:hidden lg:hidden md:hidden sm:hidden'}>
                                             <Video className="w-4 h-4 mr-2 "/>
                                             Video Call
                                         </DropdownMenuItem>

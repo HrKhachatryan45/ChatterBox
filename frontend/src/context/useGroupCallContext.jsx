@@ -12,7 +12,7 @@ export const useGroupCallContext = () => {
 
 export const GroupCallContextProvider = ({ children }) => {
     const navigate = useNavigate();
-    const { authUser } = useAuthContext();
+    const { authUser,setAuthUser } = useAuthContext();
     const { socket } = useSocketContext();
     const [callState, setCallState] = useState({
         callType: '',
@@ -404,7 +404,6 @@ export const GroupCallContextProvider = ({ children }) => {
 
                 case 'participantJoined':
                     const newUser = message.data.user;
-                    console.log(newUser,54878)
                     setCallState(prev => {
                   const userExists = prev?.connectedUsers?.some(u => u.id === newUser.id);
                       return {
@@ -451,6 +450,7 @@ export const GroupCallContextProvider = ({ children }) => {
                         delete peerConnectionsRef.current[message.data.participant_id];
                     }
                     break;
+
                 case 'groupIceCandidate':
                     await handleGroupIceCandidate(message.data);
                     break;
@@ -474,11 +474,30 @@ export const GroupCallContextProvider = ({ children }) => {
                     });
                     navigate(`/group/${message.data.group_id}`);
                     break;
+
                 case 'callError':
                   setCallState((prev) => ({ ...prev,callType: 'ended',status: message.data.message }));
                   break;
 
-
+                case 'callUpdatedForSection':
+                    let newCall = message.data
+                    console.log(newCall)
+                    const user = JSON.parse(localStorage.getItem('user'))
+                    if (!user.user.calls.some((c) => c.id === newCall.id)){
+                        const updatedCalls = [...user.user.calls,newCall]
+                        localStorage.setItem('user',JSON.stringify({
+                            user:{
+                            ...user.user,calls:updatedCalls
+                            },
+                            access_token:user.access_token
+                        }))
+                        setAuthUser((prev) => ({
+                            user:{
+                            ...prev.user,calls:updatedCalls
+                            },
+                            access_token:prev.access_token
+                        }))
+                    }
                 default:
                     break;
             }

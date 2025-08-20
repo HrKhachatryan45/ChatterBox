@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button.jsx";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.jsx";
 import { Separator } from "@/components/ui/separator.tsx";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area.jsx";
 import  MediaCarousel  from "../util-components/MediaCarousel.jsx";
 import {useNavigate, useParams} from "react-router-dom";
 import {useAuthContext} from '@/context/useAuthContext.jsx'

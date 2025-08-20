@@ -39,7 +39,7 @@ function CallDuration({callType}) {
   }, [callStartTime,duration]);
 
     return (
-        <p className="text-lg font-medium text-foreground">{duration}</p>
+        <p className="text-sm font-medium text-foreground">{duration}</p>
     );
 }
 

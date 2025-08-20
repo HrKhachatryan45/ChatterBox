@@ -17,7 +17,7 @@ import SeeAllGroupMembers from '../util-components/SeeAllGroupMembers'
 import { Button } from "@/components/ui/button.jsx";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.jsx";
 import { Separator } from "@/components/ui/separator.tsx";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area.jsx";
 import  MediaCarousel  from "../util-components/MediaCarousel.jsx";
 import {useNavigate, useParams} from "react-router-dom";
 import {useAuthContext} from '@/context/useAuthContext.jsx'
@@ -32,6 +32,7 @@ import useDeleteGroup from "../../hooks/USER/GROUP/useDeleteGroup.jsx";
 import useLeaveGroup from "../../hooks/USER/GROUP/useLeaveGroup.jsx";
 import useUnBlockUser from "../../hooks/USER/USER_RELATED/useUnBlockUser.jsx";
 import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
+import {useCallContext} from "../../context/useCallContext.jsx";
 
 function GroupSideBar() {
     const {authUser} = useAuthContext()
@@ -218,6 +219,19 @@ function GroupSideBar() {
         return userMember.blocked_users.includes(authUser.user.id) || authUser.user.blocked_users.includes(userMember.id)
     }
 
+    const {triggerOutgoingCall} =useCallContext()
+
+
+      const handleCall = (userX, type) => {
+        const conversation =  authUser?.user?.conversations?.find((conv) => conv?.participants?.some((ptc) => ptc?.id === userX?.id) && conv?.participants?.some((ptc) => ptc?.id === authUser?.user?.id))
+          if (!conversation){
+            triggerOutgoingCall(userX,type,null)
+              return
+          }
+              triggerOutgoingCall(userX,type,conversation.id)
+
+      };
+
     return (
         <ScrollArea className="w-[380px] h-full bg-card border-l border-border flex flex-col overflow-auto">
             {/* Profile Header */}
@@ -341,11 +355,11 @@ function GroupSideBar() {
                                                                 <MessageCircle className="w-4 h-4 mr-2"/>
                                                                 Send Message
                                                             </DropdownMenuItem>
-                                                            <DropdownMenuItem>
+                                                            <DropdownMenuItem onClick={() => handleCall(member,'voice')} >
                                                                 <Phone className="w-4 h-4 mr-2"/>
                                                                 Voice Call
-                                                            </DropdownMenuItem>
-                                                            <DropdownMenuItem>
+                                                            </DropdownMenuItem >
+                                                            <DropdownMenuItem onClick={() => handleCall(member,'video')} >
                                                                 <Video className="w-4 h-4 mr-2"/>
                                                                 Video Call
                                                             </DropdownMenuItem>

@@ -53,7 +53,6 @@ export const CallContextProvider = ({children}) => {
 
 
 
-  // Get local media stream and set up peer connection
   const getLocalStream = async (user=caller) => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -68,7 +67,6 @@ export const CallContextProvider = ({children}) => {
     }
   };
 
-  // Setup the peer connection
   const setupPeerConnection = (stream,user) => {
     if (!socket) {
       console.error("Socket is not available yet");
@@ -150,10 +148,11 @@ const handleAnswerCall = async () => {
     socket.send(JSON.stringify({
       event: 'answer-call',
       receiver_id: caller.id,
-      answer: answer
+      answer: answer,
+      conv_id:callState.conv_id
     }));
 
-    setCallState({ callType: 'active' });
+    setCallState((prev) => ({...prev, callType: 'active' }));
 
   } catch (error) {
     console.error('Failed to answer call:', error);
@@ -174,6 +173,7 @@ const handleAnswerCall = async () => {
       if (socket) {
       socket.send(JSON.stringify({
         event: 'reject-call',
+        conv_id:callState.conv_id,
         caller_id: caller?.id,
         status: 'Failed: rejected'
       }));
@@ -207,8 +207,10 @@ const handleAnswerCall = async () => {
     if (socket) {
       socket.send(JSON.stringify({
         event: 'hang-up',
+        conv_id:callState.conv_id,
         receiver_id: caller?.id,
-        caller_id: authUser.user?.id
+        caller_id: authUser.user?.id,
+        duration:sessionStorage.getItem('callD')
       }));
     }
 
@@ -216,27 +218,30 @@ const handleAnswerCall = async () => {
     setRemoteStream(null);
     };
 
-  // Trigger an outgoing call (voice or video)
-  const triggerOutgoingCall = async (user,type) => {
-    setCallState({ callType: 'outgoing', option: type, status: 'Calling...' });
+  const triggerOutgoingCall = async (user,type,convId) => {
+    setCallState({ callType: 'outgoing', option: type, status: 'Calling...' ,conv_id:convId });
     setCaller(user);
 
-    // Ensure local stream is available
+
     await getLocalStream(user);
 
-    // Create an offer and send it to the receiver
     const offer = await peerConnectionRef.current.createOffer();
     await peerConnectionRef.current.setLocalDescription(offer);
 
     socket.send(JSON.stringify({
       event: 'initiate-call',
       receiver_id: user.id,
+      conv_id:convId,
+      call_type:type,
       offer: { sdp: offer.sdp, type: offer.type }
     }));
   };
 
-  const {authUser} = useAuthContext()
-  // Listen to socket messages and handle events
+  useEffect(() => {
+    console.log(callState,4514)
+  }, [callState]);
+
+  const {authUser,setAuthUser} = useAuthContext()
   const handleSocketMessage = async (event) => {
     const message = JSON.parse(event.data);
     const { action, call_data } = message;
@@ -254,7 +259,7 @@ const handleAnswerCall = async () => {
              }
             setCaller(userC)
           // await getLocalStream(userC);
-          setCallState({ callType: 'incoming',remoteOffer:call_data.offer });
+          setCallState({ callType: 'incoming',remoteOffer:call_data.offer,conv_id:call_data.conv_id });
           break;
         case 'rejectedCall':
           setCallState((prev) => ({ ...prev, status: call_data.status,callType: 'ended' }));
@@ -296,6 +301,33 @@ const handleAnswerCall = async () => {
             }
           }
           break;
+        case 'callUpdatedForSection':
+          let newCall = message.call_data
+          const user = JSON.parse(localStorage.getItem('user'))
+          if (!user.user.calls.some((c) => c.id === newCall?.id && newCall)){
+              const updatedCalls = [...user.user.calls,newCall]
+              localStorage.setItem('user',JSON.stringify({
+                  user:{
+                  ...user.user,calls:updatedCalls
+                  },
+                  access_token:user.access_token
+              }))
+              setAuthUser((prev) => ({
+                  user:{
+                  ...prev.user,calls:updatedCalls
+                  },
+                  access_token:prev.access_token
+              }))
+          }
+          break
+        case 'convAdded':
+          let userH = JSON.parse(localStorage.getItem('user'))
+          let convs = userH.user.conversations
+          convs.push(message.call_data)
+            setCallState((prev) => ({...prev,conv_id:message.call_data.id}))
+          let updatedUser = {...userH.user,conversations:convs}
+          localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token:userH.access_token}))
+          setAuthUser({user:updatedUser,access_token:userH.access_token})
         default:
           break;
       }

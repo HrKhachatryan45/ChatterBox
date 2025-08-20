@@ -4,6 +4,7 @@ import {useLocation, useParams} from "react-router-dom";
 import UserInfo from './UserInfo'
 import GroupInfo from './GroupInfo'
 import Messages from "../messages/Messages.jsx";
+import {ScrollArea} from "../ui/scroll-area.jsx";
 
 function ChatMain({setRightSideBarOpen,rightOpen}) {
     const {authUser} = useAuthContext()
@@ -18,16 +19,12 @@ function ChatMain({setRightSideBarOpen,rightOpen}) {
     let convMessages = authUser?.user?.conv_messages?.filter(msg => (msg?.receiver?.id === receiver?.id || msg?.receiver?.id === authUser?.user?.id) && (msg?.sender?.id == authUser?.user?.id || msg?.sender?.id == receiver?.id))
     return (
         <div className="flex-1 flex flex-col h-full relative ">
-            {/* Chat Header */}
             {isGroup ? <GroupInfo setRightOpen={setRightSideBarOpen} rightOpen={rightOpen}/> : <UserInfo setRightOpen={setRightSideBarOpen} rightOpen={rightOpen}/>}
-            {/* Messages Area */}
-            <div
+            <ScrollArea
                 style={isGroup ? group?.wallpaper && {background: `url('${group.wallpaper}')`} : conv?.wallpaper && {background: `url('${conv.wallpaper}')`}}
-                className={`flex-1 overflow-y-auto p-4 space-y-4 ${isGroup ? group?.wallpaper_gradient ? group?.wallpaper_gradient : '' : conv?.wallpaper_gradient ? conv?.wallpaper_gradient : ''}`}>
+                className={`flex-1  p-4 space-y-4 ${isGroup ? group?.wallpaper_gradient ? group?.wallpaper_gradient : '' : conv?.wallpaper_gradient ? conv?.wallpaper_gradient : ''}`}>
                 {isGroup ? <Messages messages={groupMessages} /> : <Messages messages={convMessages}/> }
-            </div>
-
-            {/* Message Input */}
+            </ScrollArea>
             <MessageInput/>
         </div>
     );

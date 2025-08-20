@@ -11,6 +11,7 @@ import useGetUserById from '@/hooks/USER/USER_RELATED/useGetUserById'
 import useCreateGroup from "../../hooks/USER/GROUP/useCreateGroup.jsx";
 import {AvatarImage} from "../ui/avatar.jsx";
 import {AlertMessage} from "../ui/alert-message.jsx";
+import {ScrollArea} from "../ui/scroll-area.jsx";
 
 
 function CreateGroupDialog() {
@@ -98,8 +99,9 @@ function CreateGroupDialog() {
           
           <div className="space-y-2">
             <Label>Add Members</Label>
-            <div className="max-h-48 overflow-y-auto space-y-2">
-              {!loadingFetch?filteredUsers.map((user) => (
+            <div className="max-h-48 h-48  space-y-2">
+              <ScrollArea className={'h-full'}>
+                {!loadingFetch?filteredUsers.map((user) => (
                 <div key={user.id} className="flex items-center space-x-3 p-2 hover:bg-muted rounded-md">
                   <Checkbox
                     checked={selectedMembers.includes(user.id)}
@@ -120,6 +122,7 @@ function CreateGroupDialog() {
                                 <p className="text-lg text-primary">Fetching users...</p>
                               </div>
                             )}
+              </ScrollArea>
 
             </div>
             {error && <AlertMessage variant={'error'} size={'lg'} message={error}  />}

@@ -20,6 +20,7 @@ import {useGroupCallContext} from "./context/useGroupCallContext.jsx";
 import CallGroupManager from "./components/calls/CallGroupManager.jsx";
 import useGetCRSF from "./hooks/CSRF/useGetCRSF.jsx";
 import {useEffect} from "react";
+import {useSocketContext} from "./context/useSocketContext.jsx";
 
 
 const App = () => {
@@ -27,7 +28,7 @@ const App = () => {
   const {callState} = useCallContext()
   const {callState:groupState} = useGroupCallContext()
   const {getCSRF} = useGetCRSF()
-
+  const {onlineUsers} = useSocketContext()
   useEffect(() => {
     const setUpCsrfToken = async () => {
       await getCSRF()
@@ -35,8 +36,10 @@ const App = () => {
     setUpCsrfToken()
   },[])
 
+
   return (
       <>
+
         <Routes>
           <Route path={'/conversation/:convId'} element={!authUser?<Navigate to={'/login'}/>:<Index/>}/>
           <Route path={'/group/:groupId'} element={!authUser?<Navigate to={'/login'}/>:<Index/>}/>

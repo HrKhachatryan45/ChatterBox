@@ -12,6 +12,8 @@ import GroupSidebar from '@/components/chat/GroupSidebar'
 import {useLocation, useParams} from "react-router-dom";
 import useGetConversation from "../../hooks/USER/CONVERSATION/useGetConversation.jsx";
 import useGetGroup from "../../hooks/USER/GROUP/useGetGroup.jsx";
+import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+import {useSocketContext} from "../../context/useSocketContext.jsx";
 
 const Index = () => {
   const [navSidebarOpen, setNavSidebarOpen] = useState(true);
@@ -22,41 +24,20 @@ const Index = () => {
     const path = location.pathname
     const isSelected = path.includes('/group') || path.includes('/conversation')
     const {convId,groupId} = useParams()
-    const {getConversation,loadingConv} = useGetConversation()
-    const [conversationFound,setConversationFound] = useState(null)
-    const {getGroup,loadingGroup} = useGetGroup()
-    const [groupFound,setGroupFound] = useState(null)
-    const conversation = convId && authUser.user?.conversations.find((conv) => conv.id == convId)
+    const conversation = convId && authUser.user?.conversations?.find((conv) => conv?.id == convId)
     const group = authUser.user?.groups.find((group) => group.id === groupId)
     const isGroup = location.pathname.includes('group')
 
-
-    //     useEffect(() => {
-    //     const getConv = async () => {
-    //         let conv = await getConversation(convId)
-    //         setConversationFound(conv)
-    //     }
-    //        const getGr = async () => {
-    //         let gr = await getGroup(groupId)
-    //         setGroupFound(gr)
-    //     }
-    //     if (convId){
-    //         getConv()
-    //     }
-    //     if (groupId){
-    //         getGr()
-    //     }
-    // }, [groupId,convId,conversation,group]);
     const isPartOfConv = conversation?.participants?.find(member => member.id === authUser.user.id)
     const isPartOfGroup = group?.members?.find(member => member.id === authUser.user.id)?true:false
 
    const doesGroupExist = isGroup && group?true:false
     const doesConvExist = !isGroup &&  conversation?true:false
 
+    const {onlineUsers} = useSocketContext()
 
    return (
     <div className="h-screen flex bg-background overflow-hidden">
-      {/* Navigation Sidebar */}
       <div className={`
         ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         transition-transform duration-300 ease-in-out
@@ -64,41 +45,32 @@ const Index = () => {
         z-50 lg:z-auto
         h-full
       `}>
-        <NavigationSidebar />
+        <NavigationSidebar leftSideBarOpen={leftSidebarOpen} setLeftSidebarOpen={setLeftSidebarOpen} />
       </div>
 
-      {/* Mobile Menu Button */}
-      <div className="lg:hidden fixed top-4 left-4 z-50">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setLeftSidebarOpen(!leftSidebarOpen)}
-          className="bg-background/80 backdrop-blur-sm"
-        >
-          {leftSidebarOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-        </Button>
-      </div>
 
-      {/* Chat Sidebar - Conversations */}
-      <div className={`
+      {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
+
+
+     {onlineUsers && onlineUsers.length > 0 &&  <div className={'h-full flex w-full'}>
+          <div className={`
         ${leftSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         transition-transform duration-300 ease-in-out
         ${leftSidebarOpen ? 'relative' : 'fixed lg:relative'}
         z-40 lg:z-auto
         h-full
       `}>
-        <Conversations onToggleNav={() => setNavSidebarOpen(!navSidebarOpen)} />
+        <Conversations setLeftSidebarOpen={setLeftSidebarOpen}  />
       </div>
 
-      {/* Main Chat Area */}
       <div className="flex-1 flex flex-col min-w-0">
           { isSelected && (doesConvExist || doesGroupExist) ? ((isPartOfGroup || isPartOfConv) ?
           <ChatMain rightOpen={rightSidebarOpen} setRightSideBarOpen={setRightSidebarOpen}/> : <Unauthorized/>)   : <WelcomeScreen username={authUser?.user?.fullname}/>}
       </div>
 
+    </div>}
 
 
-      {/* Mobile Overlay */}
       {(leftSidebarOpen || rightSidebarOpen) && (
         <div
           className="lg:hidden fixed inset-0 bg-black/50 z-30"
@@ -109,7 +81,6 @@ const Index = () => {
         />
       )}
 
-        {/* Right Sidebar - Profile */}
         {isSelected && (doesConvExist || doesGroupExist) && (isPartOfGroup || isPartOfConv)  && <div className={`
         ${rightSidebarOpen ? 'translate-x-0' : 'translate-x-full'}
         lg:translate-x-0
@@ -123,7 +94,6 @@ const Index = () => {
             {isGroup ? <GroupSidebar/> : <UserSidebar/>}
         </div>}
 
-        {/* Mobile Right Sidebar Toggle */}
      {rightSidebarOpen ?     <div className=" fixed top-4 right-4 z-50">
             <Button
                 variant="outline"

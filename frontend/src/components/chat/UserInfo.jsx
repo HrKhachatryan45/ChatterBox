@@ -78,10 +78,10 @@ function UserInfo({setRightOpen,rightOpen}) {
                         </Button>
                     }
                     <div>
-                        <Button onClick={() => triggerOutgoingCall(user,'voice')} variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                        <Button onClick={() => triggerOutgoingCall(user,'voice',convId)} variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
                           <Phone className="w-4 h-4" />
                         </Button>
-                        <Button onClick={() => triggerOutgoingCall(user,'video')} variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
+                        <Button onClick={() => triggerOutgoingCall(user,'video',convId)} variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
                           <Video className="w-4 h-4" />
                         </Button>
                       </div>

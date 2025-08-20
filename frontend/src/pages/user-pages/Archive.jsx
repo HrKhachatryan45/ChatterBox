@@ -1,13 +1,15 @@
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
-import { ScrollArea } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import {Search, Archive as ArchiveIcon, RotateCcw, Trash2, Loader2} from "lucide-react";
 import {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import GroupAndChatDisplay from "../../components/util-components/GroupAndChatDisplay.jsx";
 import useRestoreConversationsAndGroups from "../../hooks/USER/GROUP/useRestoreConversationsAndGroups.jsx";
 import useDeleteConversationsAndGroups from "../../hooks/USER/GROUP/useDeleteConversationsAndGroups.jsx";
+import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+import {useSocketContext} from "../../context/useSocketContext.jsx";
 
 function Archive() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -16,7 +18,6 @@ function Archive() {
   const [selectedItems,setSelectedItems] = useState([])
 
       const handleChatToggle = (id,type) => {
-        console.log(id,type,8)
         setSelectedItems(prev =>
             prev.find(chat => chat.id === id)
                 ? prev.filter(chat => chat.id !== id)
@@ -28,12 +29,13 @@ function Archive() {
   useEffect(() => {
     const getChats = () => {
       const user = JSON.parse(localStorage.getItem('user'))
-      let archivedConvs = user.user.conversations?.filter((c) => c.is_archived.includes(authUser.user.id))
+      let archivedConvs = user?.user?.conversations?.filter((c) => c?.is_archived?.includes(authUser.user.id.toString()))
        const filteredChats = archivedConvs?.filter(chat => {
-         let user = chat.participants.find(ptc => ptc?.id?.toString() !== authUser.user.id.toString())
-         return user.fullname.toLowerCase().startsWith(searchQuery.toLowerCase())
+         let userX = chat?.participants?.find(ptc => ptc?.id?.toString() !== authUser.user.id.toString())
+         return userX.fullname.toLowerCase().startsWith(searchQuery.toLowerCase())
        })
-      let archivedGroups = user.user.groups?.filter((c) => c.is_archived.includes(authUser.user.id))
+      let archivedGroups = user?.user?.groups?.filter((c) => c?.is_archived?.includes(authUser.user.id.toString()))
+
        const filteredGroups = archivedGroups?.filter(gc => {
          return gc.name.toLowerCase().startsWith(searchQuery.toLowerCase())
        })
@@ -46,23 +48,27 @@ function Archive() {
     setSelectedItems([])
   }
   const selectAll = () => {
-    let items = archivedChats.map((a) => a.id)
+    let items = archivedChats.map((a) => ({id:a.id,type:a.hasOwnProperty('members') ?'group':'conversation'}))
     setSelectedItems(items)
   }
   const {restoreAll,loadingRestore} = useRestoreConversationsAndGroups()
   const handleRestoreAll = async () => {
     await restoreAll(selectedItems)
+    setSelectedItems([])
   }
   const  {deleteAll,loadingDelete} = useDeleteConversationsAndGroups()
     const handleDeleteAll = async () => {
     await deleteAll(selectedItems)
   }
 
+  const {onlineUsers} = useSocketContext()
+
   return (
     <div className="flex h-screen bg-background">
       <NavigationSidebar />
-      
-      <div className="flex-1 flex flex-col">
+
+      {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
+      {onlineUsers && onlineUsers.length > 0 &&  <div className="flex-1 flex flex-col">
         {/* Header */}
         <div className="border-b border-border p-6 bg-card">
           <div className="flex items-center gap-3 mb-4">
@@ -142,7 +148,7 @@ function Archive() {
             )}
           </div>
         </ScrollArea>
-      </div>
+      </div>}
     </div>
   );
 }

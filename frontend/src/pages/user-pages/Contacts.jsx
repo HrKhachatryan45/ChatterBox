@@ -5,13 +5,16 @@ import { Input } from "@/components/ui/input.jsx";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.jsx";
 import { Badge } from "@/components/ui/badge.jsx";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
-import { ScrollArea } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import useAddFriend from "../../hooks/USER/USER_RELATED/useAddFriend.jsx";
 import useRemoveFriend from "../../hooks/USER/USER_RELATED/useRemoveFriend.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import UserDisplay from "../../components/util-components/UserDisplay.jsx";
+import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+import {useCallContext} from "../../context/useCallContext.jsx";
+
 
 
 
@@ -72,19 +75,18 @@ const Contacts = () => {
 
 
   const handleMessageUser = (userId) => {
-    // Navigate to chat with this user
+
   };
 
-  const handleCallUser = (userId, type) => {
-  };
+
 
 
   return (
     
     <div className="h-screen flex  bg-background">
       <NavigationSidebar/>
-      <div className="flex-1 flex flex-col">
-         {/* Header */}
+      {!onlineUsers || onlineUsers.length === 0 && <FullScreenLoader/>}
+       {onlineUsers && onlineUsers.length > 0 && <div className="flex-1 flex flex-col">
       <div className="p-6 border-b border-border">
         <div className="flex items-center justify-between mb-4">
           <h1 className="text-2xl font-bold text-foreground">Contacts</h1>
@@ -147,7 +149,7 @@ const Contacts = () => {
           )}
         </div>
       </ScrollArea>
-      </div>
+      </div>}
     </div>
   );
 };

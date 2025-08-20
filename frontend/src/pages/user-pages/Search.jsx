@@ -3,12 +3,30 @@ import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { Input } from "@/components/ui/input.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
-import { ScrollArea } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {useNavigate} from "react-router-dom";
 import useGetUsersBySearch from "../../hooks/USER/USER_RELATED/useGetUsersBySearch.jsx";
 import Skeleton from "react-loading-skeleton";
+import {useSocketContext} from "../../context/useSocketContext.jsx";
+import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+
+function useDebounce(value, delay) {
+  const [debouncedValue, setDebouncedValue] = useState(value);
+
+  useEffect(() => {
+    const handler = setTimeout(() => {
+      setDebouncedValue(value);
+    }, delay);
+
+    return () => {
+      clearTimeout(handler);
+    };
+  }, [value, delay]);
+
+  return debouncedValue;
+}
 
 
 function Search() {
@@ -18,6 +36,7 @@ function Search() {
   const {authUser} = useAuthContext()
   const {getUsers} = useGetUsersBySearch()
     const [loadingSearch,setLoadingSearch] = useState(false)
+
 
   const getChat = (chat,type) => {
         console.log(chat,7)
@@ -32,6 +51,8 @@ function Search() {
         return group
     }
   }
+
+  const debouncedSearchQuery = useDebounce(searchQuery, 500);
 
   useEffect(() => {
     const getResults = async () => {
@@ -50,10 +71,9 @@ function Search() {
             return acc
           },[])
           .map((g) => ({...g,type:'user'}))
-          .filter((user) => user.fullname.toLowerCase().startsWith(searchQuery.toLowerCase()))
+          .filter((user) => user.fullname.toLowerCase().startsWith(debouncedSearchQuery.toLowerCase()))
 
-        // if (activeFilter === 'user' && searchQuery !== ''){
-            let otherUsers = await getUsers(searchQuery)
+            let otherUsers = await getUsers(debouncedSearchQuery)
             filteredUsers = [...filteredUsers,...otherUsers].reduce((acc,user) => {
                 let exists = acc.find((c) => c.id === user.id)
                 if (!exists && authUser.user.id !== user.id){
@@ -61,9 +81,8 @@ function Search() {
                 }
                 return acc
             },[]);
-        // }
 
-      let filteredGroups = userC.user.groups?.map((g) => ({...g,type:'group'})).filter((gc) => gc.name.toLowerCase().startsWith(searchQuery.toLowerCase()))
+      let filteredGroups = userC.user.groups?.map((g) => ({...g,type:'group'})).filter((gc) => gc.name.toLowerCase().startsWith(debouncedSearchQuery.toLowerCase()))
       let conv_messages = await Promise.all(
           userC.user.conv_messages.map(async (msg) => {
         const conv = await getChat(msg.conversationId,'conversationId')
@@ -84,7 +103,7 @@ function Search() {
         }
       })
       )
-      let filteredMessages = [...conv_messages,...group_messages].filter((mg) => mg.message !== "").map((g) => ({...g,type:'message'})).filter((msg) => msg?.message?.toLowerCase().includes(searchQuery.toLowerCase()))
+      let filteredMessages = [...conv_messages,...group_messages].filter((mg) => mg.message !== "").map((g) => ({...g,type:'message'})).filter((msg) => msg?.message?.toLowerCase().includes(debouncedSearchQuery.toLowerCase()))
 
       switch (activeFilter){
         case 'all':
@@ -109,10 +128,10 @@ function Search() {
       }
 
     }
-    if (searchQuery.length >= 2){
+    if (debouncedSearchQuery.length >= 2){
         getResults()
     }
-  }, [authUser,searchQuery,activeFilter]);
+  }, [authUser,debouncedSearchQuery,activeFilter]);
 
 
     console.log(filteredResults,84)
@@ -173,13 +192,14 @@ function Search() {
     };
 
   const navigate  = useNavigate()
-
+const {onlineUsers} = useSocketContext()
 
   return (
     <div className="flex h-screen bg-background">
       <NavigationSidebar />
+      {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
 
-      <div className="flex-1 flex flex-col">
+    {onlineUsers && onlineUsers.length > 0 &&    <div className="flex-1 flex flex-col">
         {/* Header */}
         <div className="border-b border-border p-6 bg-card">
           <h1 className="text-2xl font-semibold text-foreground mb-4">Search</h1>
@@ -264,7 +284,7 @@ function Search() {
             )}
           </div>
         </ScrollArea>
-      </div>
+      </div>}
     </div>
   );
 }

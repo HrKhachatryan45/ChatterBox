@@ -156,6 +156,7 @@ def convertToNormalObj(user,userFromDB):
                     'id': str(call.id),
                     'hostId': str(call.hostId),
                     'groupId': str(call.groupId),
+                    'conversationId': str(call.conversationId),
                     'type': str(call.type),
                     'duration': str(call.duration),
                     'status': str(call.status),
@@ -237,6 +238,7 @@ def convertToNormalObj(user,userFromDB):
                     call_obj = {
                         'id': str(call.id),
                         'hostId': str(call.hostId),
+                        'conversationId':str(call.conversationId),
                         'groupId': str(call.groupId),
                         'type': str(call.type),
                         'duration': str(call.duration),

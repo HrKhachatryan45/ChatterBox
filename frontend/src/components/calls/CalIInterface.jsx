@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import { Avatar, AvatarImage, AvatarFallback } from '../ui/avatar.jsx';
 import { Button } from '../ui/button.jsx';
 import {
@@ -55,12 +55,81 @@ const CallInterface = ({
   const [isMinimized, setIsMinimized] = useState(false);
   const {socket} = useSocketContext()
 
+    const isMobile = () => {
+      return /Mobi|Android|iPhone|iPad|iPod|Windows Phone/i.test(navigator.userAgent);
+    };
+
   const isInitialized = useRef(null)
   useEffect(() => {
     if (callType.callType === 'ended') {
       setEndDuration(sessionStorage.getItem('callD'))
     }
   }, [callType]);
+
+
+  const [dragPosition, setDragPosition] = useState({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStartPos = useRef({ x: 0, y: 0 });
+  const elementStartPos = useRef({ x: 0, y: 0 });
+  const dragOffset = useRef({ x: 0, y: 0 });
+
+  const handleTouchStart = useCallback((e) => {
+    if (!isMinimized) return;
+
+    e.preventDefault();
+    const touch = e.touches[0];
+    dragStartPos.current = { x: touch.clientX, y: touch.clientY };
+    elementStartPos.current = { ...dragPosition };
+    setIsDragging(true);
+  }, [isMinimized, dragPosition]);
+  const handleTouchMove = useCallback((e) => {
+    if (!isDragging || !isMinimized) return;
+
+    e.preventDefault();
+    const touch = e.touches[0];
+    const deltaX = touch.clientX - dragStartPos.current.x;
+    const deltaY = touch.clientY - dragStartPos.current.y;
+
+    setDragPosition({
+      x: elementStartPos.current.x + deltaX,
+      y: elementStartPos.current.y + deltaY
+    });
+  }, [isDragging, isMinimized]);
+  const handleTouchEnd = useCallback(() => {
+    setIsDragging(false);
+  }, []);
+
+  const handleDragStart = (e) => {
+  if (!isMinimized) return;
+
+  const rect = e.currentTarget.getBoundingClientRect();
+  dragOffset.current = {
+    x: e.clientX - rect.left,
+    y: e.clientY - rect.top,
+  };
+  setIsDragging(true);
+
+  const dragImage = new Image();
+  dragImage.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  e.dataTransfer.setDragImage(dragImage, 0, 0);
+  e.dataTransfer.effectAllowed = 'move';
+};
+
+const handleDrag = (e) => {
+  if (!isDragging || !isMinimized) return;
+
+  if (e.clientX !== 0 && e.clientY !== 0) {
+    setDragPosition({
+      x: e.clientX - dragOffset.current.x,
+      y: e.clientY - dragOffset.current.y,
+    });
+  }
+};
+
+const handleDragEnd = () => {
+  setIsDragging(false);
+};
+
 
 
 useEffect(() => {
@@ -533,26 +602,48 @@ useEffect(() => {
 
 
   return (
-    <div className={`fixed ${isMinimized ? 'bottom-4 right-4 w-80 h-48' : 'inset-0'} z-50 bg-gradient-to-br ${!isMinimized?'bg-black/80':''} backdrop-blur-sm ${!isMinimized && 'flex items-center justify-center bg-transparent'}`}>
-      <div className={`${isMinimized ? 'w-full h-full' : 'w-[60%] h-[80%] '} bg-card rounded-2xl shadow-2xl border border-border/20 overflow-hidden`}>
+       <div
+      className={`fixed z-[999] ${isMinimized ? '' : 'inset-0'} ${!isMinimized && 'flex items-center justify-center bg-transparent'}`}
+      style={isMinimized ? {
+        left: `${dragPosition.x}px`,
+        top: `${dragPosition.y}px`,
+      } : {}}
+    >
+      <div
+        className={`${isMinimized ? 'w-full h-full !rounded-3xl cursor-move select-none' : 'w-full h-full md:w-[90%] md:h-[90%] lg:w-[70%] lg:h-[85%] xl:w-[60%] xl:h-[80%]'} flex flex-col bg-card rounded-none md:rounded-2xl shadow-2xl border border-border/20 overflow-hidden`}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+         onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDrag={handleDrag}
+      draggable={isMinimized}
+        style={{ touchAction: isMinimized ? 'none' : 'auto' }}
+        style={{ touchAction: isMinimized ? 'none' : 'auto' }}
+      >
         {/* Header */}
-        <div className={`flex items-center justify-between ${isMinimized?'h-[60%]':'h-[12%]'} p-4 bg-gradient-to-r from-primary/10 to-accent/10 border-b border-border/20`}>
+        <div className={`flex items-center justify-between ${isMinimized ? 'h-[40%]' : 'h-16 md:h-[12%]'} p-4 bg-gradient-to-r from-primary/10 to-accent/10 border-b border-border/20 ${isMinimized ? 'cursor-move touch-none' : ''}`}>
           <div className="flex items-center gap-3">
-               <Avatar className="w-10 h-10">
-                <AvatarImage src={caller.profile_pic} alt={caller.fullname} />
-                <AvatarFallback className="text-2xl bg-gradient-to-br from-primary to-accent text-primary-foreground">
-                  {caller.fullname[0]}
-                </AvatarFallback>
-              </Avatar>
-            <div >
-              <h4 className="font-medium text-foreground">{caller.fullname}</h4>
-              {callType.callType === "active" && <CallDuration callType={callType.callType}/>}
+            <Avatar className="w-8 h-8 md:w-10 md:h-10">
+              <AvatarImage src={caller.profile_pic} alt={caller.fullname} />
+              <AvatarFallback className="text-xl md:text-2xl bg-gradient-to-br from-primary to-accent text-primary-foreground">
+                {caller.fullname[0]}
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <h4 className="font-medium text-foreground text-sm md:text-base">{caller.fullname.length > 15 && isMinimized ?caller.fullname.slice(0,12)+'...':caller.fullname }</h4>
+              {callType.callType === "active" && <CallDuration callType={callType.callType} />}
             </div>
           </div>
 
           <div className="flex items-center gap-2">
             <Button
-              onClick={() => setIsMinimized(!isMinimized)}
+              onClick={() => {
+                setIsMinimized(!isMinimized);
+                if (!isMinimized) {
+                  setDragPosition({ x: 0, y: 0 });
+                }
+              }}
               variant="ghost"
               size="sm"
               className="h-8 w-8 p-0"
@@ -560,182 +651,182 @@ useEffect(() => {
               {isMinimized ? <Maximize2 className="h-4 w-4" /> : <Minimize2 className="h-4 w-4" />}
             </Button>
             <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                   <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
-                    <MoreVertical className="h-4 w-4" />
-                   </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent
-                    className="w-48 bg-background/95 backdrop-blur-sm border shadow-lg rounded-xl p-1"
-                >
-                    <DropdownMenuItem  onSelect={(e) => e.preventDefault()}
-                            className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors"
-                        >
-                            <Select  onValueChange={(deviceId) =>  handleChangeDevice('video',deviceId,isCameraOff.local)}>
-                              <SelectTrigger className={'border-0 relative h-fit w-[100%] !p-0 bg-transparent flex justify-start focus:outline-none !rounded-[2px] '}>
-                                <Video className="mr-3 h-4 w-4 text-accent" />
-                                <span className="font-medium mr-2">Change Video</span>
-                              </SelectTrigger>
-                              <SelectContent className={''}>
-                                {devices['videoInput'].map((device) => (
-                                    <SelectItem className={'pl-2'} key={device.label} value={device.deviceId}>
-                                      <div  className={'w-full flex items-center justify-start p-0'}>
-                                        {selectedDevices.video.deviceId === device.deviceId && <CircleCheckBig className={'w-3 h-3 mr-3'} /> }{device.label}
-                                      </div>
-                                    </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                      </DropdownMenuItem>
-                  <DropdownMenuItem  onSelect={(e) => e.preventDefault()}
-                            className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors"
-                        >
-                            <Select  onValueChange={(deviceId) =>  handleChangeDevice('mic',deviceId,isMicMuted.local)}>
-                              <SelectTrigger className={'border-0 relative h-fit w-[100%] !p-0 bg-transparent flex justify-start focus:outline-none !rounded-[2px] '}>
-                                 <Mic className="mr-3 h-4 w-4 text-accent" />
-                                <span className="font-medium mr-2">Change Mic</span>
-                              </SelectTrigger>
-                              <SelectContent className={''}>
-                                {devices['audioInput'].map((device) => (
-                                    <SelectItem key={device.label} className={'pl-2'}   value={device?.deviceId}>
-                                      <div  className={'w-full flex items-center justify-start p-0'} >
-                                        {selectedDevices.mic.deviceId === device.deviceId &&<CircleCheckBig className={'w-3 h-3 mr-3'} /> } {device.label}
-                                      </div>
-                                    </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                      </DropdownMenuItem>
-                     <DropdownMenuItem  onSelect={(e) => e.preventDefault()}
-                            className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors"
-                        >
-                            <Select  onValueChange={(deviceId) =>  handleChangeDevice('audio',deviceId,isAudioMuted.local)}>
-                              <SelectTrigger className={'border-0 relative h-fit w-[100%] !p-0 bg-transparent flex justify-start focus:outline-none !rounded-[2px] '}>
-                              <Volume2 className="mr-3 h-4 w-4 text-accent" />
-                            <span className="font-medium">Change Speaker</span>
-
-                            </SelectTrigger>
-                              <SelectContent className={''}>
-                                {devices['audioOutput'].map((device) => (
-                                    <SelectItem key={device.label} className={'pl-2'}  value={device.deviceId}>
-                                      <div  className={'w-full flex items-center justify-start p-0'}>
-                                        {selectedDevices.audio.deviceId === device.deviceId && <CircleCheckBig className={'w-3 h-3 mr-3'} /> }{device.label}
-                                      </div>
-                                    </SelectItem>
-                                ))}
-                              </SelectContent>
-                           </Select>
-
-                      </DropdownMenuItem>
-                </DropdownMenuContent>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                  <MoreVertical className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-48 bg-background/95 backdrop-blur-sm border shadow-lg rounded-xl p-1">
+                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors">
+                  <Select onValueChange={(deviceId) => handleChangeDevice('video', deviceId, isCameraOff.local)}>
+                    <SelectTrigger className={'border-0 relative h-fit w-[100%] !p-0 bg-transparent flex justify-start focus:outline-none !rounded-[2px]'}>
+                      <Video className="mr-3 h-4 w-4 text-accent" />
+                      <span className="font-medium mr-2">Change Video</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {devices['videoInput'].map((device) => (
+                        <SelectItem className={'pl-2'} key={device.label} value={device.deviceId}>
+                          <div className={'w-full flex items-center justify-start p-0'}>
+                            {selectedDevices.video.deviceId === device.deviceId && <CircleCheckBig className={'w-3 h-3 mr-3'} />}{device.label}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors">
+                  <Select onValueChange={(deviceId) => handleChangeDevice('mic', deviceId, isMicMuted.local)}>
+                    <SelectTrigger className={'border-0 relative h-fit w-[100%] !p-0 bg-transparent flex justify-start focus:outline-none !rounded-[2px]'}>
+                      <Mic className="mr-3 h-4 w-4 text-accent" />
+                      <span className="font-medium mr-2">Change Mic</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {devices['audioInput'].map((device) => (
+                        <SelectItem key={device.label} className={'pl-2'} value={device?.deviceId}>
+                          <div className={'w-full flex items-center justify-start p-0'}>
+                            {selectedDevices.mic.deviceId === device.deviceId && <CircleCheckBig className={'w-3 h-3 mr-3'} />} {device.label}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors">
+                  <Select onValueChange={(deviceId) => handleChangeDevice('audio', deviceId, isAudioMuted.local)}>
+                    <SelectTrigger className={'border-0 relative h-fit w-[100%] !p-0 bg-transparent flex justify-start focus:outline-none !rounded-[2px]'}>
+                      <Volume2 className="mr-3 h-4 w-4 text-accent" />
+                      <span className="font-medium">Change Speaker</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {devices['audioOutput'].map((device) => (
+                        <SelectItem key={device.label} className={'pl-2'} value={device.deviceId}>
+                          <div className={'w-full flex items-center justify-start p-0'}>
+                            {selectedDevices.audio.deviceId === device.deviceId && <CircleCheckBig className={'w-3 h-3 mr-3'} />}{device.label}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </div>
 
+        {/* Video Area */}
         {!isMinimized && (
-          <>
-            {/* Video Area */}
-            <div className="relative h-[75%] bg-gradient-to-br from-muted to-muted/50 flex items-center justify-center">
-              <div className={'w-fit h-fit px-3 py-2 flex items-center justify-between space-x-2 absolute left-0 top-0'}>
-                <div className={`p-3 rounded-full  ${isMicMuted.remote ? 'bg-destructive/20' : 'bg-secondary'}`}>
-                    {isMicMuted.remote?<MicOff className="h-5 w-5 text-destructive" />:<Mic className="h-5 w-5 text-secondary-foreground" />}
-                  </div>
-                  <div className={`p-3 rounded-full  ${isCameraOff.remote ? 'bg-destructive/20' : 'bg-secondary'}`}>
-                    {isCameraOff.remote?<VideoOff className="h-5 w-5 text-destructive" />:<Video className="h-5 w-5 text-secondary-foreground" />}
-                  </div>
-                  <div className={`p-3 rounded-full  ${!isScreenShared.remote ? 'bg-destructive/20' : 'bg-secondary'}`}>
-                    {!isScreenShared.remote?<MonitorDown className="h-5 w-5 text-destructive" />:<MonitorUp className="h-5 w-5 text-secondary-foreground" />}
-                  </div>
+          <div className="relative h-[70%] bg-gradient-to-br from-muted to-muted/50 flex items-center justify-center">
+            {/* Remote user status indicators */}
+            <div className="absolute left-0 top-0 z-10 flex items-center gap-1 p-2">
+              <div className={`p-2 rounded-full ${isMicMuted.remote ? 'bg-destructive/20' : 'bg-secondary'}`}>
+                {isMicMuted.remote ? <MicOff className="h-4 w-4 text-destructive" /> : <Mic className="h-4 w-4 text-secondary-foreground" />}
               </div>
-              {isCameraOff.remote && !isScreenShared.remote && (
-                <div className="text-center space-y-4">
-               <Avatar className="w-20 h-20 mx-auto">
-                <AvatarImage src={caller.profile_pic} alt={caller.fullname} />
-                <AvatarFallback className="text-2xl bg-gradient-to-br from-primary to-accent text-primary-foreground">
-                  {caller.fullname[0]}
-                </AvatarFallback>
-              </Avatar>
-                  <p className="text-sm text-muted-foreground">Camera is off</p>
-                </div>
-              )}
-                <div className={`w-full h-full  ${isCameraOff.remote && !isScreenShared.remote?'hidden':''}`}>
-              <video id="remoteVideo"   playsInline  className={`w-full h-full object-cover rounded-tl-lg `} autoPlay ref={remoteVideoRef}>
-            <source />
-          </video>
-
-          </div>
-
-              {isCameraOff.local && !isScreenShared.local && (
-                <div className="flex flex-col items-center justify-center bg-gradient-to-r from-primary/10 to-accent/10 backdrop-blur-lg xl:w-[25%] xl:h-[28%] lg:w-[25%] lg:h-[28%] md:w-[35%] md:h-[25%] sm:w-[40%] sm:h-[25%] w-[40%] h-[20%] absolute bottom-0 right-0 rounded-tl-lg">
-               <Avatar className="w-10 h-10 mx-auto">
-                <AvatarImage src={authUser.user.profile_pic} alt={authUser.user.fullname} />
-                <AvatarFallback className="text-lg bg-gradient-to-br from-primary to-accent text-primary-foreground">
-                  {authUser.user.fullname[0]}
-                </AvatarFallback>
-              </Avatar>
-                  <p className="text-[11px] mt-2 text-muted-foreground">Camera is off</p>
-                </div>
-              )}
-
-               <section className={`xl:w-[25%] xl:h-[28%] lg:w-[25%] lg:h-[28%] md:w-[35%] md:h-[25%] sm:w-[40%] sm:h-[25%] w-[40%] h-[20%] absolute bottom-0 right-0 rounded-tl-lg  ${isCameraOff.local && !isScreenShared.local ? 'hidden' : ''}`}>
-                    <video   playsInline  id="localVideo" className={'w-full h-full object-cover rounded-tl-lg'}  autoPlay muted={true} ref={localVideoRef}>
-                      <source/>
-                    </video>
-               </section>
-
+              <div className={`p-2 rounded-full ${isCameraOff.remote ? 'bg-destructive/20' : 'bg-secondary'}`}>
+                {isCameraOff.remote ? <VideoOff className="h-4 w-4 text-destructive" /> : <Video className="h-4 w-4 text-secondary-foreground" />}
+              </div>
+              <div className={`p-2 rounded-full ${!isScreenShared.remote ? 'bg-destructive/20' : 'bg-secondary'}`}>
+                {!isScreenShared.remote ? <MonitorDown className="h-4 w-4 text-destructive" /> : <MonitorUp className="h-4 w-4 text-secondary-foreground" />}
+              </div>
             </div>
-          </>
+
+            {/* Remote video or avatar fallback */}
+            {isCameraOff.remote && !isScreenShared.remote && (
+              <div className="flex flex-col items-center justify-center w-full h-full">
+                <Avatar className="w-24 h-24 md:w-32 md:h-32 ring-2 ring-primary/20">
+                  <AvatarImage src={caller.profile_pic} alt={caller.fullname} />
+                  <AvatarFallback className="text-xl md:text-2xl bg-gradient-to-br from-primary to-accent text-primary-foreground">
+                    {caller.fullname[0]}
+                  </AvatarFallback>
+                </Avatar>
+                <p className="mt-2 text-sm text-muted-foreground">Camera is off</p>
+              </div>
+            ) }
+              <div className={`w-full h-full ${isCameraOff.remote?'hidden':''}`}>
+                <video
+                  id="remoteVideo"
+                  playsInline
+                  className="w-full h-full object-cover"
+                  autoPlay
+                  ref={remoteVideoRef}
+                />
+              </div>
+
+
+            {/* Local video preview */}
+            {isCameraOff.local && !isScreenShared.local && (
+              <div className="absolute bottom-2 right-2 bg-gradient-to-r from-primary/10 to-accent/10 backdrop-blur-lg w-1/4 h-1/4 rounded-lg flex flex-col items-center justify-center">
+                <Avatar className="w-8 h-8 md:w-10 md:h-10 mx-auto">
+                  <AvatarImage src={authUser.user.profile_pic} alt={authUser.user.fullname} />
+                  <AvatarFallback className="text-sm bg-gradient-to-br from-primary to-accent text-primary-foreground">
+                    {authUser.user.fullname[0]}
+                  </AvatarFallback>
+                </Avatar>
+                <p className="text-[10px] mt-1 text-muted-foreground">You</p>
+              </div>
+            )}
+              <div className={`absolute bottom-2 right-2 w-1/4 h-1/4 rounded-lg overflow-hidden border-2 border-border ${isCameraOff.local?'hidden':''}`}>
+                <video
+                  playsInline
+                  id="localVideo"
+                  className="w-full h-full object-cover"
+                  autoPlay
+                  muted={true}
+                  ref={localVideoRef}
+                />
+              </div>
+          </div>
         )}
 
         {/* Controls */}
-        <div className={`p-4 bg-background/95 ${isMinimized?'h-[30%]':'h-[13%]'}`}>
-          <div className="flex justify-center gap-4">
-            {/* Audio Toggle */}
-            {!isMinimized &&  <Button
-              onClick={handleAudioToggle}
-              variant={isAudioMuted ? "destructive" : "secondary"}
-              size="lg"
-              className="h-12 w-12 rounded-full"
-            >
-              {isAudioMuted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
-            </Button>}
+        <div className={`p-4 bg-background/95 ${isMinimized ? 'h-[30%]' : 'h-[18%]'} flex items-center justify-center border-t border-border/20`}>
+          <div className="flex justify-center w-full items-center gap-2 md:gap-4">
+            {!isMinimized && (
+              <Button
+                onClick={handleAudioToggle}
+                variant={isAudioMuted ? "destructive" : "secondary"}
+                size="lg"
+                className="h-8 w-8 md:h-10 md:w-10 rounded-full"
+              >
+                {isAudioMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+              </Button>
+            )}
 
-            {/* Mic Toggle */}
             <Button
               onClick={handleMicToggle}
               variant={isMicMuted.local ? "destructive" : "secondary"}
               size="lg"
-              className="h-12 w-12 rounded-full"
+              className="h-8 w-8 md:h-10 md:w-10 rounded-full"
             >
-              {isMicMuted.local ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+              {isMicMuted.local ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
             </Button>
-            {/* Share Screen */}
-            {!isMinimized &&  <Button
-              onClick={handleScreenShareToggle}
-              variant={isScreenShared.local ? "destructive" : "secondary"}
-              size="lg"
-              className="h-12 w-12 rounded-full"
-            >
-              {isScreenShared.local ? <MonitorDown className="h-5 w-5" /> : <MonitorUp className="h-5 w-5" />}
-            </Button>}
 
-                <Button
+            {!isMinimized && !isMobile() && (
+              <Button
+                onClick={handleScreenShareToggle}
+                variant={isScreenShared.local ? "destructive" : "secondary"}
+                size="lg"
+                className="h-8 w-8 md:h-10 md:w-10 rounded-full"
+              >
+                {isScreenShared.local ? <MonitorDown className="h-4 w-4" /> : <MonitorUp className="h-4 w-4" />}
+              </Button>
+            )}
+
+            <Button
               onClick={handleCameraToggle}
               variant={isCameraOff.local ? "destructive" : "secondary"}
               size="lg"
-              className="h-12 w-12 rounded-full"
+              className="h-8 w-8 md:h-10 md:w-10 rounded-full"
             >
-              {isCameraOff.local ? <VideoOff className="h-5 w-5" /> : <Video className="h-5 w-5" />}
+              {isCameraOff.local ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />}
             </Button>
 
-            {/* End Call */}
             <Button
               onClick={onEndCall}
               variant="destructive"
               size="lg"
-              className="h-12 w-12 rounded-full bg-destructive hover:bg-destructive/90"
+              className="h-8 w-8 md:h-10 md:w-10 rounded-full bg-destructive hover:bg-destructive/90"
             >
-              <PhoneOff className="h-5 w-5" />
+              <PhoneOff className="h-4 w-4" />
             </Button>
           </div>
         </div>

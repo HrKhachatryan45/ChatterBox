@@ -3,7 +3,18 @@ import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar.jsx";
 import {useNavigate} from "react-router-dom";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import {Badge} from "../ui/badge.jsx";
-import {Archive, Headphones, Image, LogOut, MoreVertical, Pin, PinOff, Trash2, Video} from "lucide-react";
+import {
+    Archive,
+    ArchiveRestore,
+    Headphones,
+    Image,
+    LogOut,
+    MoreVertical,
+    Pin,
+    PinOff,
+    Trash2,
+    Video
+} from "lucide-react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
 import {Button} from "../ui/button.jsx";
@@ -12,8 +23,9 @@ import useUnPinGroup from "../../hooks/USER/GROUP/useUnPinGroup.jsx";
 import useArchiveConversation from "../../hooks/USER/CONVERSATION/useArchiveConversation.jsx";
 import useArchiveGroup from "../../hooks/USER/GROUP/useArchiveGroup.jsx";
 import useLeaveGroup from "../../hooks/USER/GROUP/useLeaveGroup.jsx";
+import useRestoreGroup from "../../hooks/USER/GROUP/useRestoreGroup.jsx";
 
-function Group({group}) {
+function Group({group,setLeftSidebarOpen}) {
 
     const {authUser} = useAuthContext()
     const {onlineUsers} = useSocketContext()
@@ -205,12 +217,22 @@ function Group({group}) {
     const handleArchiveGroup = async () => {
         await archiveGroup(group.id)
     }
+    const {restoreGroup} = useRestoreGroup()
+
+
+    const handleUnArchiveGroup = async () => {
+        await restoreGroup(group.id)
+    }
+
 
 
 
     return (
         <div
-            onClick={() => navigate('/group/' + group.id)}
+            onClick={() => {
+                setLeftSidebarOpen(false)
+                navigate('/group/' + group.id)
+            }}
             key={group.id}
             className="p-4 border-b border-white/10 hover:bg-white/10 cursor-pointer transition-colors group"
         >
@@ -279,7 +301,7 @@ function Group({group}) {
                                         <Pin className="mr-3 h-4 w-4 text-amber-500 " />
                                         <span className="font-medium">Pin group</span>
                                     </DropdownMenuItem>}
-                                     {!group.is_archived.includes(authUser.user.id) && <DropdownMenuItem
+                                     {!group.is_archived.includes(authUser.user.id) ? <DropdownMenuItem
                                          onClick={(ev) => {
                                              ev.stopPropagation()
                                              handleArchiveGroup()
@@ -288,6 +310,15 @@ function Group({group}) {
                                     >
                                         <Archive className="mr-3 h-4 w-4 text-blue-500" />
                                         <span className="font-medium">Archive group</span>
+                                    </DropdownMenuItem>:<DropdownMenuItem
+                                         onClick={(ev) => {
+                                             ev.stopPropagation()
+                                             handleUnArchiveGroup()
+                                         }}
+                                        className="cursor-pointer hover:bg-blue-500/10 focus:bg-blue-500/10 rounded-lg mx-1 my-0.5 transition-colors"
+                                    >
+                                        <ArchiveRestore className="mr-3 h-4 w-4 text-blue-500" />
+                                        <span className="font-medium">Unarchive group</span>
                                     </DropdownMenuItem>}
 
                                     <DropdownMenuItem

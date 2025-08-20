@@ -2,7 +2,7 @@ import {useNavigate, useParams} from "react-router-dom";
 import { useEffect, useState } from "react";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
 import { Button } from "@/components/ui/button.jsx";
-import { ScrollArea } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.jsx";
 import {
   Phone,
@@ -29,6 +29,8 @@ import ShowFriends from "../../components/util-components/ShowFriends.jsx";
 import useUnBlockUser from "../../hooks/USER/USER_RELATED/useUnBlockUser.jsx";
 import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
 import useDeleteConversation from "../../hooks/USER/CONVERSATION/useDeleteConversation.jsx";
+import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+import {useCallContext} from "../../context/useCallContext.jsx";
 
 function UserProfile() {
   const { userId } = useParams();
@@ -132,11 +134,23 @@ function UserProfile() {
         return userMember.blocked_users.includes(authUser.user.id) || authUser.user.blocked_users.includes(userMember.id)
     }
 
+    const {triggerOutgoingCall} = useCallContext()
+
+  const handleCall = () => {
+    let conv = authUser.user.conversations.find((c) => c.participants.find((ptc) => ptc.id == user.id))
+    if (!conv){
+      triggerOutgoingCall(user,type,null)
+        return
+    }
+    triggerOutgoingCall(user,'voice',conv.id)
+  }
+
   return (
     <div className="flex h-screen bg-background">
       <NavigationSidebar />
+      {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
 
-      <div className="flex-1">
+      {onlineUsers && onlineUsers.length > 0 && <div className="flex-1">
         <ScrollArea className="h-full">
           <div className="relative">
             {/* Cover Photo */}
@@ -210,7 +224,7 @@ function UserProfile() {
                         </>
                       )}
                     </Button>
-                    <Button variant="outline" className="gap-2">
+                    <Button onClick={handleCall} variant="outline" className="gap-2">
                       <Phone className="w-4 h-4" />
                       Call
                     </Button>
@@ -432,7 +446,7 @@ function UserProfile() {
             </div>
           </div>
         </ScrollArea>
-      </div>
+      </div>}
     </div>
   );
 }

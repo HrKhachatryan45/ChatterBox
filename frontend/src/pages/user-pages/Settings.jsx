@@ -7,8 +7,10 @@ import { Label } from "@/components/ui/label.jsx";
 import { Switch } from "@/components/ui/switch.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select.jsx";
 import { Separator } from "@/components/ui/separator.tsx";
-import { ScrollArea } from "@/components/ui/scroll-area.tsx";
+import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import { Bell, Lock, Palette, Globe, Shield, User, Moon, Sun, Camera, HelpCircle, LogOut } from "lucide-react";
+import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+import {useSocketContext} from "../../context/useSocketContext.jsx";
 
 const settingsMenuItems = [
   { id: "profile", label: "Profile", icon: User },
@@ -317,11 +319,14 @@ const settingsMenuItems = [
     }
   };
 
+  const {onlineUsers} = useSocketContext()
+
   return (
     <div className="flex h-screen bg-background">
       <NavigationSidebar />
-      
-      <div className="flex flex-1 overflow-hidden">
+      {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
+
+    {onlineUsers && onlineUsers.length > 0 &&  <div className="flex flex-1 overflow-hidden">
         {/* Settings Sidebar */}
         <div className="w-80 lg:w-80 md:w-72 sm:w-64 hidden sm:block bg-card border-r">
           <div className="p-4 lg:p-6 border-b">
@@ -391,7 +396,7 @@ const settingsMenuItems = [
             </div>
           </ScrollArea>
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

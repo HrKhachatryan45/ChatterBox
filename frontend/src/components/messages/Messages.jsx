@@ -199,7 +199,7 @@ function Messages({ messages }) {
       className="overflow-y-auto flex-1 p-4 "
     >
       {pinnedMessages.length > 0 && (
-        <div className={'w-full z-20 h-[70px] overflow-auto absolute top-[80px] left-0'}>
+        <div className={'w-full z-20 h-[70px] overflow-auto absolute top-0 left-0'}>
           <PinnedMessage
             pinnedMessage={pinnedMessages[currentIndex]}
             onScrollToMessage={scrollToMessage}

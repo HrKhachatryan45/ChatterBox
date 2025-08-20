@@ -4,7 +4,7 @@ import { Button } from "../ui/button.jsx";
 import {
     Trash2, Loader2
 } from "lucide-react";
-import {ScrollArea} from "../ui/scroll-area";
+import {ScrollArea} from "../ui/scroll-area.jsx";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {useParams} from "react-router-dom";
 import { VisuallyHidden } from '@radix-ui/react-visually-hidden';

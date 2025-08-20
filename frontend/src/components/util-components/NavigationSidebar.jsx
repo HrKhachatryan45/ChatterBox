@@ -1,4 +1,4 @@
-import { Home, MessageSquare, Users, Settings, Phone, Search, Bell, Archive } from "lucide-react";
+import { Home, MessageSquare, Users, Settings, Phone, Search, Bell, Archive,Menu,X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useNavigate, useLocation } from "react-router-dom";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
@@ -17,18 +17,27 @@ const navItems = [
   { icon: Settings, label: "Settings", path: "/settings" }
 ];
 
-function NavigationSidebar() {
+function NavigationSidebar({leftSideBarOpen,setLeftSidebarOpen}) {
   const navigate = useNavigate();
   const location = useLocation();
   const {authUser} = useAuthContext()
 
   return (
     <div className="w-16 h-full bg-primary border-r border-primary/20 flex flex-col items-center py-4">
-      {/* App Logo */}
-       <img src={'/images/icon-bright.svg'} className={'w-8 h-8  lg:w-10 lg:h-10 mb-6'}/>
+      {location.pathname.includes('/group') || location.pathname.includes('/conversation') || location.pathname === '/chat'  ? <div className="lg:hidden xl:hidden md:flex sm:flex flex">
+           <Button
+          variant="ghost"
+          size="sm"
+          className={'w-10 h-10 p-0 mb-3 text-white/60 hover:text-white  bg-white/10 rounded-xl transition-all duration-200  relative'}
+          onClick={() => setLeftSidebarOpen(!leftSideBarOpen)}
+        >
+          {leftSideBarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        </Button>
+      </div>
+           :
+       <img src={'/images/icon-bright.svg'} className={'w-8 h-8  lg:w-10 lg:h-10 mb-6 '}/>
+        }
 
-
-      {/* Navigation Items */}
       <div className="flex flex-col gap-3 flex-1">
         {navItems.map((item) => (
           <Button

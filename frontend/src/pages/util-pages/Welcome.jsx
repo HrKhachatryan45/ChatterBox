@@ -13,7 +13,6 @@ function Welcome() {
 
   return (
     <div className="min-h-screen flex bg-gradient-to-br from-primary/20 via-background to-secondary/20">
-      {/* Navigation Sidebar */}
       {authUser && <section className={'h-screen relative'}>
         <div className={`
         ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
@@ -24,7 +23,6 @@ function Welcome() {
       </div>
      </section>}
 
-      {/* Overlay for mobile when sidebar is open */}
       {authUser && navSidebarOpen && (
         <div
           className="fixed inset-0 bg-black/50 z-40 lg:hidden"
@@ -32,13 +30,10 @@ function Welcome() {
         />
       )}
 
-      {/* Main Content */}
       <div className="flex-1 min-h-screen overflow-auto">
-        {/* Header */}
         <header className="p-4 lg:p-6">
           <div className="flex items-center justify-between max-w-7xl mx-auto">
             <div className="flex items-center gap-2">
-              {/* Mobile menu button */}
               {authUser &&  <Button
                 variant="ghost"
                 size="icon"
@@ -76,7 +71,6 @@ function Welcome() {
           </div>
         </header>
 
-        {/* Hero Section */}
         <main className="max-w-7xl mx-auto px-4 lg:px-6 py-10 lg:py-20">
           <div className="text-center mb-12 lg:mb-20">
             <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-7xl font-bold mb-4 lg:mb-6 bg-gradient-to-r from-primary to-secondary bg-clip-text text-transparent">
