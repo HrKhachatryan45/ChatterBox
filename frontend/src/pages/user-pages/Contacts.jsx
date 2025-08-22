@@ -6,7 +6,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.jsx"
 import { Badge } from "@/components/ui/badge.jsx";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { ScrollArea } from "@/components/ui/scroll-area.jsx";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.tsx";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu.jsx";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import useAddFriend from "../../hooks/USER/USER_RELATED/useAddFriend.jsx";
 import useRemoveFriend from "../../hooks/USER/USER_RELATED/useRemoveFriend.jsx";
@@ -73,10 +73,6 @@ const Contacts = () => {
         await removeFriend(userId)
     }
 
-
-  const handleMessageUser = (userId) => {
-
-  };
 
 
 

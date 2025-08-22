@@ -6,7 +6,7 @@ import requests
 from django.http import JsonResponse
 from cloudinary.uploader import upload_large
 from ..utils import convertToNormalObj,toJson,emitSocketMessage
-from ..models import User,Conversation,Message,MessageMedia,Group,Notification,Reaction
+from ..models import User,Conversation,Message,MessageMedia,Group,Notification,Reaction,Call
 import uuid
 import json
 import random
@@ -70,7 +70,6 @@ def sendMessage(request):
 
     try:
         sender = request.user
-        sender_id = sender.id
         receiver_id = uuid.UUID(receiver_id_str) if receiver_id_str else None
         group_id = uuid.UUID(group_id_str) if group_id_str else None
     except ValueError:
@@ -91,18 +90,15 @@ def sendMessage(request):
     else:
         return JsonResponse({'error': 'Receiver or Group ID required'}, status=400)
 
-    # Check blocked users (assuming blocked_users is a ManyToMany)
     if receiver and (receiver in sender.blocked_users.all() or sender in receiver.blocked_users.all()):
         return JsonResponse({'error': 'User not found or blocked'}, status=400)
 
     message_text = request.POST.get('messageText', '').strip()
 
-    # Ensure files are being uploaded
     files_uploaded = any(request.FILES.getlist(media_type) for media_type in ['photos', 'videos', 'audios', 'files'])
     if not message_text and not files_uploaded:
         return JsonResponse({'error': 'Message text is empty and no media provided.'}, status=400)
 
-    # Create or fetch conversation
     conversation = None
     if not group:
         conversation = Conversation.objects.filter(
@@ -115,7 +111,6 @@ def sendMessage(request):
             conversation = Conversation.objects.create()
             conversation.participants.add(sender, receiver)
 
-    # Create the message
     message = None
     if group:
         message = Message.objects.create(
@@ -196,6 +191,232 @@ def sendMessage(request):
             emitSocketMessage(member.id,'message.update',msg_data,'created')
 
     return JsonResponse(msg_data, status=200)
+
+
+def shareMessage(request):
+    if request.method != 'POST':
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+    try:
+        body = json.loads(request.body)
+        receiver_ids = body.get('receiver_ids', [])
+        group_ids = body.get('group_ids', [])
+        message_ids = body.get('message_ids', [])
+        media_ids = body.get('media_ids', [])
+
+
+        if not receiver_ids and not group_ids:
+            return JsonResponse({'error': 'At least one receiver or group is required'}, status=400)
+
+        if not message_ids and not media_ids:
+            return JsonResponse({'error': 'No messages or media to share'}, status=400)
+
+        sender = request.user
+
+        if str(sender.id) in receiver_ids:
+            return JsonResponse({'error': 'You cannot send a message to yourself'}, status=400)
+
+        receivers = []
+        for receiver_id in receiver_ids:
+            try:
+                receiver = User.objects.get(id=uuid.UUID(receiver_id))
+                if receiver in sender.blocked_users.all() or sender in receiver.blocked_users.all():
+                    continue
+                receivers.append(receiver)
+            except (ValueError, User.DoesNotExist):
+                continue
+
+        groups = []
+        for group_id in group_ids:
+            try:
+                group = Group.objects.get(id=uuid.UUID(group_id))
+                if sender not in group.members.all():
+                    continue
+                groups.append(group)
+            except (ValueError, Group.DoesNotExist):
+                continue
+
+        messages = Message.objects.filter(id__in=message_ids)
+        medias = MessageMedia.objects.filter(id__in=media_ids)
+
+        all_created_messages = []
+
+        for receiver in receivers:
+            conversation = Conversation.objects.filter(
+                participants=sender
+            ).filter(
+                participants=receiver
+            ).first()
+
+
+            if not conversation:
+                conversation = Conversation.objects.create()
+                conversation.participants.add(sender, receiver)
+
+            created_messages = []
+
+            for message in messages:
+                new_message = Message.objects.create(
+                    conversationId=conversation.id,
+                    sender=sender,
+                    receiver=receiver,
+                    message=message.message,
+                )
+                created_messages.append(new_message)
+
+                original_medias = MessageMedia.objects.filter(messageId=message.id)
+                for media in original_medias:
+                    new_media = MessageMedia.objects.create(
+                        messageId=new_message.id,
+                        media_name=media.media_name,
+                        media_type=media.media_type,
+                        media_file=media.media_file
+                    )
+
+            for media in medias:
+                if not Message.objects.filter(id=media.messageId).exists() or str(
+                        media.messageId) not in message_ids:
+                    new_message = Message.objects.create(
+                        conversationId=conversation.id,
+                        sender=sender,
+                        receiver=receiver,
+                        message="",
+                    )
+                    created_messages.append(new_message)
+
+                    new_media = MessageMedia.objects.create(
+                        messageId=new_message.id,
+                        media_name=media.media_name,
+                        media_type=media.media_type,
+                        media_file=media.media_file
+                    )
+
+            message_list = []
+            for message in created_messages:
+                msg_data = prepare_message_data(message)
+                message_list.append(msg_data)
+
+            if message_list:
+                print(receiver.id)
+                emitSocketMessage(receiver.id, 'message.update', {
+                    'message_list': message_list,
+                    'type': 'conv'
+                }, 'sharedMessagesReceived')
+
+            all_created_messages.extend(created_messages)
+
+        for group in groups:
+            created_messages = []
+
+            for message in messages:
+                new_message = Message.objects.create(
+                    groupId=group.id,
+                    sender=sender,
+                    message=message.message,
+                )
+                created_messages.append(new_message)
+                print(message,84)
+                print(new_message,84)
+                original_medias = MessageMedia.objects.filter(messageId=message.id)
+                for media in original_medias:
+                    new_media = MessageMedia.objects.create(
+                        messageId=new_message.id,
+                        media_name=media.media_name,
+                        media_type=media.media_type,
+                        media_file=media.media_file
+                    )
+
+            # Create messages for standalone media
+            for media in medias:
+                if not Message.objects.filter(id=media.messageId).exists() or str(
+                        media.messageId) not in message_ids:
+                    new_message = Message.objects.create(
+                        groupId=group.id,
+                        sender=sender,
+                        message="",
+                    )
+                    created_messages.append(new_message)
+
+                    new_media = MessageMedia.objects.create(
+                        messageId=new_message.id,
+                        media_name=media.media_name,
+                        media_type=media.media_type,
+                        media_file=media.media_file
+                    )
+
+            # Prepare message data for socket
+            message_list = []
+            for message in created_messages:
+                msg_data = prepare_message_data(message)
+                message_list.append(msg_data)
+
+            # Send socket notifications to group members (except sender)
+            if message_list:
+                for member in group.members.all():
+                    if member.id != sender.id:
+                        emitSocketMessage(member.id, 'message.update', {
+                            'message_list': message_list,
+                            'type': 'group'
+                        }, 'sharedMessagesReceived')
+
+            all_created_messages.extend(created_messages)
+
+        response_data = []
+        for message in all_created_messages:
+            msg_data = prepare_message_data(message)
+            response_data.append(msg_data)
+
+        return JsonResponse({
+            'messages_list': response_data
+        }, status=200)
+
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+
+# Helper function to prepare message data
+def prepare_message_data(message):
+    msg_data = {
+        'id': str(message.id),
+        'groupId': str(message.groupId) if message.groupId else None,
+        'conversationId': str(message.conversationId) if message.conversationId else None,
+        'sender': toJson(message.sender, message.sender),
+        'is_pinned': message.is_pinned,
+        'is_read': message.is_read.isoformat() if message.is_read else '',
+        'receiver': toJson(message.receiver, message.receiver) if message.receiver else None,
+        'message': message.message,
+
+        'created_at': message.created_at.isoformat()
+    }
+
+    # Get reactions
+    reactions = Reaction.objects.filter(message=message)
+    msg_data['reactions'] = [{
+        'user_id': str(reaction.user_id.id),
+        'reaction_type': reaction.reaction_type
+    } for reaction in reactions]
+
+    # Get media
+    media_items = MessageMedia.objects.filter(messageId=message.id)
+    msg_data['media'] = [{
+        'id': str(m.id),
+        'media_name': m.media_name,
+        'media_type': m.media_type,
+        'media_file': m.media_file.url if m.media_file else None,
+        'messageId': str(m.messageId),
+        'reactions': [
+            {
+                'user_id': str(reaction.user_id.id),
+                'reaction_type': reaction.reaction_type
+            }
+            for reaction in Reaction.objects.filter(media=m)
+        ],
+    } for m in media_items]
+
+    return msg_data
 
 def toggleReactToMessage(request,messageId,mediaId = None):
     user_id = request.user.id
@@ -330,16 +551,16 @@ def deleteMessage(request,messageId):
 
         if message.receiver.id:
             try:
-                receiver = User.objects.get(id=message.receiver.id)
+                receiver = User.objects.get(id=uuid.UUID(message.receiver.id))
             except User.DoesNotExist:
                 return JsonResponse({'error': 'Receiver not found'}, status=404)
 
         if message.groupId:
             try:
-                group = Group.objects.get(message.groupId)
+                group = Group.objects.get(id=uuid.UUID(message.groupId))
             except Group.DoesNotExist:
                 return JsonResponse({'error': 'Group not found'}, status=404)
-        media = MessageMedia.objects.filter(messageId=message.id)
+        media = MessageMedia.objects.filter(messageId=uuid.UUID(message.id))
 
         if not media or len(media) == 0:
             if message.receiver.id:
@@ -384,7 +605,7 @@ def deleteMessage(request,messageId):
         }
 
 
-        media_items = MessageMedia.objects.filter(messageId=message.id)
+        media_items = MessageMedia.objects.filter(messageId=uuid.UUID(message.id))
         media_list = [{
             'id': str(m.id),
             'media_name': m.media_name,
@@ -430,6 +651,238 @@ def deleteMessage(request,messageId):
     else:
         return JsonResponse({'error': 'Invalid method'}, status=400)
 
+def deleteMessages(request):
+    if request.method != 'DELETE':
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+    try:
+        senderId = request.user.id
+        body = json.loads(request.body)
+
+        message_ids = body.get('message_ids', [])
+        media_ids = body.get('media_ids', [])
+
+        if not message_ids and not media_ids:
+            return JsonResponse({'error': 'No messages or media to delete'}, status=400)
+
+        result_messages = []
+
+        for message_id in message_ids:
+            try:
+                message = Message.objects.get(id=uuid.UUID(message_id))
+            except (Message.DoesNotExist, ValueError):
+                continue
+
+            print(message.sender.id,'message',senderId)
+
+            if message.sender.id != senderId:
+                continue
+
+            all_media = MessageMedia.objects.filter(messageId=message.id)
+            media_to_keep_ids = [str(media.id) for media in all_media if str(media.id) not in media_ids]
+
+            print(all_media,'media ')
+            print(media_to_keep_ids,'to keep')
+
+            if not media_to_keep_ids:
+                if message.receiver:
+                    emitSocketMessage(str(message.receiver.id), 'message.update', {
+                        'messageId': str(message.id),
+                        'receiverId': str(message.receiver.id)
+                    }, 'deleted')
+                elif message.groupId:
+                    try:
+                        group = Group.objects.get(id=message.groupId)
+                        for member in group.members.all():
+                            if member.id != senderId:
+                                emitSocketMessage(str(member.id), 'message.update', {
+                                    'messageId': str(message.id),
+                                    'groupId': str(message.groupId)
+                                }, 'deleted')
+                    except Group.DoesNotExist:
+                        pass
+                result_messages.append({
+                    'id': str(message.id),
+                    'action': 'deleted'
+                })
+                message.delete()
+
+            else:
+                message.message = None
+                message.save()
+
+                sender = toJson(request.user, request.user)
+                receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+                msg_data = {
+                    'id': str(message.id),
+                    'sender': sender,
+                    'is_pinned': message.is_pinned,
+                    'is_read': message.is_read.isoformat() if message.is_read else '',
+                    'receiver': receiver,
+                    'message': message.message,
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(message=message)
+                    ],
+                    'created_at': message.created_at.isoformat(),
+                    'action': 'updated'
+                }
+
+                remaining_media = MessageMedia.objects.filter(messageId=message.id)
+                media_list = [{
+                    'id': str(m.id),
+                    'media_name': m.media_name,
+                    'media_type': m.media_type,
+                    'is_pinned': m.is_pinned,
+                    'is_read': m.is_read.isoformat() if m.is_read else '',
+                    'media_file': m.media_file.url if m.media_file else None,
+                    'messageId': str(m.messageId),
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(media=m)
+                    ],
+                } for m in remaining_media]
+
+                msg_data['media'] = media_list
+
+                if message.conversationId:
+                    msg_data['conversationId'] = str(message.conversationId)
+                elif message.groupId:
+                    msg_data['groupId'] = str(message.groupId)
+
+                if message.receiver:
+                    emitSocketMessage(str(message.receiver.id), 'message.update', msg_data, 'updated')
+                elif message.groupId:
+                    try:
+                        group = Group.objects.get(id=message.groupId)
+                        for member in group.members.all():
+                            if member.id != senderId:
+                                emitSocketMessage(str(member.id), 'message.update', msg_data, 'updated')
+                    except Group.DoesNotExist:
+                        pass
+
+                result_messages.append(msg_data)
+
+        for media_id in media_ids:
+            try:
+                media = MessageMedia.objects.get(id=uuid.UUID(media_id))
+            except (MessageMedia.DoesNotExist, ValueError):
+                continue
+
+            try:
+                message = Message.objects.get(id=media.messageId)
+            except (Message.DoesNotExist, ValueError):
+                print('no')
+                continue
+
+            if message.sender.id != senderId:
+                continue
+
+            media.delete()
+            remaining_media_count = MessageMedia.objects.filter(messageId=message.id).count()
+
+            if remaining_media_count == 0 and not message.message:
+                if message.receiver:
+                    emitSocketMessage(str(message.receiver.id), 'message.update', {
+                        'messageId': str(message.id),
+                        'receiverId': str(message.receiver.id)
+                    }, 'deleted')
+                elif message.groupId:
+                    try:
+                        group = Group.objects.get(id=message.groupId)
+                        for member in group.members.all():
+                            if member.id != senderId:
+                                emitSocketMessage(str(member.id), 'message.update', {
+                                    'messageId': str(message.id),
+                                    'groupId': str(message.groupId)
+                                }, 'deleted')
+                    except Group.DoesNotExist:
+                        pass
+
+                result_messages.append({
+                    'id': str(message.id),
+                    'action': 'deleted'
+                })
+                message.delete()
+
+            else:
+                sender = toJson(request.user, request.user)
+                receiver = toJson(message.receiver, message.receiver) if message.receiver else None
+
+                msg_data = {
+                    'id': str(message.id),
+                    'sender': sender,
+                    'is_pinned': message.is_pinned,
+                    'is_read': message.is_read.isoformat() if message.is_read else '',
+                    'receiver': receiver,
+                    'message': message.message,
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(message=message)
+                    ],
+                    'created_at': message.created_at.isoformat(),
+                    'action': 'updated'
+                }
+
+                remaining_media = MessageMedia.objects.filter(messageId=message.id)
+                media_list = [{
+                    'id': str(m.id),
+                    'media_name': m.media_name,
+                    'media_type': m.media_type,
+                    'is_pinned': m.is_pinned,
+                    'is_read': m.is_read.isoformat() if m.is_read else '',
+                    'media_file': m.media_file.url if m.media_file else None,
+                    'messageId': str(m.messageId),
+                    'reactions': [
+                        {
+                            'user_id': str(reaction.user_id.id),
+                            'reaction_type': reaction.reaction_type
+                        }
+                        for reaction in Reaction.objects.filter(media=m)
+                    ],
+                } for m in remaining_media]
+
+                msg_data['media'] = media_list
+
+                if message.conversationId:
+                    msg_data['conversationId'] = str(message.conversationId)
+                elif message.groupId:
+                    msg_data['groupId'] = str(message.groupId)
+
+                if message.receiver:
+                    emitSocketMessage(str(message.receiver.id), 'message.update', msg_data, 'updated')
+                elif message.groupId:
+                    try:
+                        group = Group.objects.get(id=message.groupId)
+                        for member in group.members.all():
+                            if member.id != senderId:
+                                emitSocketMessage(str(member.id), 'message.update', msg_data, 'updated')
+                    except Group.DoesNotExist:
+                        pass
+
+                existing_index = next((i for i, msg in enumerate(result_messages) if msg['id'] == str(message.id)), -1)
+                if existing_index >= 0:
+                    result_messages[existing_index] = msg_data
+                else:
+                    result_messages.append(msg_data)
+
+        return JsonResponse({
+            'messages': result_messages,
+        }, status=200)
+
+    except json.JSONDecodeError:
+        return JsonResponse({'error': 'Invalid JSON'}, status=400)
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
 def deleteMedia(request,messageId,mediaId):
     senderId = request.user.id
     if request.method == 'DELETE':
@@ -448,7 +901,7 @@ def deleteMedia(request,messageId,mediaId):
 
         if message.receiver.id:
             try:
-                receiver = User.objects.get(id=message.receiver.id)
+                receiver = User.objects.get(id=uuid.UUID(message.receiver.id))
             except User.DoesNotExist:
                 return JsonResponse({'error': 'Receiver not found'}, status=404)
 
@@ -458,16 +911,16 @@ def deleteMedia(request,messageId,mediaId):
             except Group.DoesNotExist:
                 return JsonResponse({'error': 'Group not found'}, status=404)
 
-        media = MessageMedia.objects.filter(messageId=message.id)
+        media = MessageMedia.objects.filter(messageId=uuid.UUID(message.id))
 
         if (not media or len(media) == 0) and not message.message:
             if message.receiver.id:
                 message.delete()
-                emitSocketMessage(message.receiver.id, 'message.update', {'messageId': messageId,'receiverId':str(receiver.id)}, 'deleted')
+                emitSocketMessage(message.receiver.id, 'message.update', {'messageId': messageId,'receiverId':str(message.receiver.id)}, 'deleted')
                 return JsonResponse({
                     'messageId': messageId,
                     'action': 'deleted',
-                    'receiverId': str(receiver.id)
+                    'receiverId': str(message.receiver.id)
                 }, status=200)
             else:
                 for member in group.members.all():
@@ -498,7 +951,7 @@ def deleteMedia(request,messageId,mediaId):
             'created_at': message.created_at.isoformat()
         }
 
-        media_items = MessageMedia.objects.filter(messageId=message.id)
+        media_items = MessageMedia.objects.filter(messageId=uuid.UUID(message.id))
         media_list = [{
             'id': str(m.id),
             'media_name': m.media_name,
@@ -1284,6 +1737,36 @@ def deleteNotifications(request):
 
     else:
         return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def deleteCalls(request):
+    body = json.loads(request.body)
+    callIdsAndTypes = body['callIdsAndTypes']
+
+    call_ids = [item['id'] for item in callIdsAndTypes]
+    print(callIdsAndTypes,54)
+
+    if request.method == 'DELETE':
+        calls = Call.objects.filter(id__in=call_ids)
+        if not calls.exists():
+            return JsonResponse({'error': 'Some calls not found '}, status=404)
+        calls.delete()
+
+        for call in callIdsAndTypes:
+            if call.get('receiverId'):
+                emitSocketMessage(call.get('receiverId'),'message.update',{'callId':call.get('id')},'deleteCall')
+            elif call.get('groupId'):
+                try:
+                    group = Group.objects.get(id=call['groupId'])
+                except Group.DoesNotExist:
+                    print('Group not found')
+                for member in group.members.all():
+                    emitSocketMessage(member.id,'message.update',{'callId':call.get('id')},'deleteCall')
+
+        return JsonResponse({'callsToDelete': call_ids}, status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
 
 def makeNotificationsRead(request):
     body = json.loads(request.body)

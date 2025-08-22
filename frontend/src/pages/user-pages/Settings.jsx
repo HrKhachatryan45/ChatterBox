@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
 import { Button } from "@/components/ui/button.jsx";
@@ -8,9 +8,23 @@ import { Switch } from "@/components/ui/switch.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select.jsx";
 import { Separator } from "@/components/ui/separator.tsx";
 import { ScrollArea } from "@/components/ui/scroll-area.jsx";
-import { Bell, Lock, Palette, Globe, Shield, User, Moon, Sun, Camera, HelpCircle, LogOut } from "lucide-react";
+import {
+  Bell,
+  Lock,
+  Palette,
+  Globe,
+  Shield,
+  User,
+  Moon,
+  Sun,
+  Camera,
+  HelpCircle,
+  LogOut,
+  ArrowUpRight
+} from "lucide-react";
 import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
+import {useAuthContext} from "../../context/useAuthContext.jsx";
 
 const settingsMenuItems = [
   { id: "profile", label: "Profile", icon: User },
@@ -20,24 +34,83 @@ const settingsMenuItems = [
   { id: "language", label: "Language & Region", icon: Globe },
   { id: "help", label: "Help & Support", icon: HelpCircle },
 ];
+const formatDateOfBirth = (date) => {
+   const monthObj = {
+    'January': '01', 'February': '02', 'March': '03', 'April': '04',
+    'May': '05', 'June': '06', 'July': '07', 'August': '08',
+    'September': '09', 'October': '10', 'November': '11', 'December': '12'
+  };
+  let month = date.split(" ")[1]
+  return `${date.split(" ")[2]}-${monthObj[month]}-${date.split(" ")[0]}`
+}
 
  function Settings() {
   const [activeSection, setActiveSection] = useState("profile");
+  const {authUser} = useAuthContext()
+  const [userData,setUserData] = useState({
+    fullname:authUser.user.fullname,
+    email:authUser.user.email,
+    mobile:authUser.user.mobile || 'N/A',
+    date_of_birth:formatDateOfBirth(authUser.user.date_of_birth),
+    profession:authUser.user.profession || 'N/A',
+    gender:authUser.user.gender || 'N/A'
+  })
+
+   const [photo,setPhoto] = useState(null)
+   const [photoPreview,setPhotoPreview] = useState(authUser.user.profile_pic)
+
+   const handleSaveChanges = async (ev) => {
+      ev.preventDefault()
+
+     const formData = new FormData()
+
+     if (photo){
+       formData.append('profile_pic',photo)
+     }
+     formData.append('fullname',userData.fullname)
+     formData.append('date_of_birth',userData.date_of_birth)
+     formData.append('profession',userData.profession)
+     formData.append('gender',userData.gender)
+     formData.append('mobile',userData.mobile)
+
+   }
+
+     const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      setPhoto(file);
+      const reader = new FileReader();
+      reader.onload = (e) => setPhotoPreview(e.target?.result);
+      reader.readAsDataURL(file);
+    }
+  };
 
   const renderContent = () => {
     switch (activeSection) {
       case "profile":
         return (
-          <div className="space-y-6">
+          <form onSubmit={handleSaveChanges} className="space-y-6">
             <div className="flex items-center gap-4 mb-8">
               <div className="relative">
-                <Avatar className="w-20 h-20">
-                  <AvatarImage src="/placeholder.svg" />
-                  <AvatarFallback className="text-lg">JD</AvatarFallback>
+                <Avatar  className="w-20 h-20">
+                  <AvatarImage src={photoPreview} />
+                  <AvatarFallback className="text-lg">{authUser.user.fullname[0]}</AvatarFallback>
                 </Avatar>
-                <Button size="sm" variant="secondary" className="absolute -bottom-1 -right-1 rounded-full w-8 h-8 p-0">
-                  <Camera className="w-4 h-4" />
-                </Button>
+                 <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handlePhotoChange}
+                    className="hidden"
+                    id="photoInput"
+                  />
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="absolute -bottom-1 -right-1 rounded-full w-8 h-8 p-0"
+                    onClick={() => document.getElementById('photoInput').click()}
+                  >
+                    <Camera className="w-4 h-4" />
+                  </Button>
               </div>
               <div>
                 <h3 className="text-lg font-medium">Profile Photo</h3>
@@ -48,38 +121,47 @@ const settingsMenuItems = [
             <div className="grid grid-cols-2 gap-6">
               <div className="space-y-2">
                 <Label htmlFor="fullName">Full Name</Label>
-                <Input id="fullName" defaultValue="You" />
+                <Input id="fullName" value={userData.fullname} onChange={(ev) => setUserData((prev) => ({...prev,fullname:ev.target.value}))} />
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2 relative flex flex-col justify-center">
                 <Label htmlFor="email">Email</Label>
-                <Input id="email" type="email" defaultValue="you@example.com" />
+                <Input id="email" className={'cursor-not-allowed'} disabled={true} value={userData.email} onChange={(ev) => setUserData((prev) => ({...prev,email:ev.target.value}))} />
+                <ArrowUpRight onClick={() => setActiveSection('privacy')} className={'w-4 h-4 cursor-pointer absolute right-2 bottom-4'}/>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="phone">Phone Number</Label>
-                <Input id="phone" defaultValue="3745588965" />
+                <Input id="phone"  value={userData.mobile} onChange={(ev) => setUserData((prev) => ({...prev,mobile:ev.target.value}))}/>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="status">Status</Label>
-                <Select defaultValue="available">
+                <Label htmlFor="status">Date Of Birth</Label>
+                <Input id="phone" type={'date'}  value={userData.date_of_birth} onChange={(ev) => setUserData((prev) => ({...prev,date_of_birth:ev.target.value}))}/>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="bio">Bio</Label>
+                <Input id="bio" placeholder="Video Editor" value={userData.profession} onChange={(ev) => setUserData((prev) => ({...prev,profession:ev.target.value}))} />
+              </div>
+                 <div className="space-y-2">
+                <Label htmlFor="bio">Gender</Label>
+                <Select
+                      defaultValue={userData.gender !== 'N/A' ? userData.gender : undefined}
+                    onValueChange={(value) => setUserData((prev) => ({...prev,gender:value}))}>
                   <SelectTrigger>
-                    <SelectValue />
+                    <SelectValue placeholder="Select gender" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="available">Available</SelectItem>
-                    <SelectItem value="busy">Busy</SelectItem>
-                    <SelectItem value="away">Away</SelectItem>
+                    <SelectItem value={'male'}>Male</SelectItem>
+                    <SelectItem value={'female'}>Female</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+
+
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="bio">Bio</Label>
-              <Input id="bio" placeholder="Video Editor" />
-            </div>
+
 
             <Button className="w-full">Save Changes</Button>
-          </div>
+          </form>
         );
 
       case "notifications":

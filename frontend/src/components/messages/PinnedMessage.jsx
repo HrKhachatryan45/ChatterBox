@@ -13,8 +13,8 @@ const PinnedMessage = ({ pinnedMessage, onClose, onScrollToMessage,messages }) =
   };
 
   return (
-    <div className=" z-20 bg-gradient-to-r from-primary/10 to-accent/10 backdrop-blur-sm border-b border-primary/20 animate-fade-in">
-      <div className="flex items-center gap-3 px-4 py-3">
+    <div className=" z-20 bg-gradient-to-r h-full from-primary/10 to-accent/10 backdrop-blur-sm border-b border-primary/20 animate-fade-in">
+      <div className="flex items-center h-full gap-3 px-4 py-3">
         <Pin className="h-4 w-4 text-primary flex-shrink-0" />
         <div
           className="flex-1 cursor-pointer hover:bg-primary/5 rounded-lg px-2 py-1 transition-colors"

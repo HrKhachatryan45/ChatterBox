@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu.jsx";
 import {Select, SelectContent, SelectItem, SelectTrigger} from "../ui/select.jsx";
 import CallDurationGroup from "./CallDurationGroup.jsx";
 import RemoteVideo from "./RemoteVideo.jsx";

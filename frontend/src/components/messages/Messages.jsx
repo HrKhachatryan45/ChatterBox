@@ -4,6 +4,11 @@ import Typing from "./Typing.jsx";
 import { useAuthContext } from "../../context/useAuthContext.jsx";
 import PinnedMessage from "./PinnedMessage.jsx";
 import {useLocation, useNavigate} from "react-router-dom";
+import {Button} from "../ui/button.jsx";
+import {Share, Trash2} from "lucide-react";
+import ShareMessage from "../util-components/ShareMessage.jsx";
+import useDeleteMessages from "../../hooks/USER/MESSAGE/useDeleteMessages.jsx";
+import CallMessage from "./CallMessage.jsx";
 
 function Messages({ messages }) {
   const location = useLocation()
@@ -31,7 +36,7 @@ function Messages({ messages }) {
       const currentMsg = JSON.parse(sessionStorage.getItem('currentMsg'));
       if (currentMsg?.id) {
         isThereCurrent = true;
-        const index = messages.findIndex((msg) => msg.id === currentMsg.id);
+        const index = messages?.findIndex((msg) => msg.id === currentMsg.id);
         if (index !== -1) {
           scrollToMessage(index, 'auto');
         }
@@ -52,8 +57,8 @@ function Messages({ messages }) {
   // Find first unread message index
   const findFirstUnreadIndex = () => {
     return messages.findIndex(msg =>
-        (!msg.is_read && msg.media.length == 0 && msg.sender.id !== authUser.user.id) ||
-        (!msg.media.every((item) => item.is_read) && msg.sender.id !== authUser.user.id)
+        (!msg?.is_read && msg?.media?.length == 0 && msg?.sender?.id !== authUser.user.id) ||
+        (!msg?.media?.every((item) => item?.is_read) && msg?.sender?.id !== authUser.user.id)
     );
   };
 
@@ -69,10 +74,8 @@ function Messages({ messages }) {
     }
   };
 
-  // Initial scroll setup
   useEffect(() => {
     if (messages.length > 0 && !hasInitialized && !isThereCurrent) {
-      console.log(isThereCurrent,8)
       const unreadIndex = findFirstUnreadIndex();
       const targetIndex = unreadIndex !== -1 ? unreadIndex : messages.length - 1;
       scrollToMessage(targetIndex, 'auto');
@@ -80,10 +83,8 @@ function Messages({ messages }) {
     }
   }, [messages, hasInitialized,isThereCurrent]);
 
-  // Handle new messages
   useEffect(() => {
     if (messages.length > 0 && hasInitialized && !isThereCurrent) {
-      console.log(isThereCurrent,8)
       const lastMessage = messages[messages.length - 1];
       const isNearBottom = () => {
         if (!containerRef.current) return false;
@@ -91,7 +92,7 @@ function Messages({ messages }) {
         return scrollHeight - (scrollTop + clientHeight) < 200;
       };
 
-      if (lastMessage.sender.id === authUser.user.id || isNearBottom() && !isThereCurrent) {
+      if (lastMessage?.sender?.id === authUser.user.id || isNearBottom() && !isThereCurrent) {
         scrollToMessage(messages.length - 1);
       }
     }
@@ -105,9 +106,9 @@ function Messages({ messages }) {
   let pinnedMessages = messages
   .map((msg) => {
     const result = []
-    let med = msg.media
+    let med = msg?.media
 
-    if (med.length > 0){
+    if (med?.length > 0){
       for (const medElement of med) {
         if (medElement.is_pinned){
            result.push({id:msg.id,message:medElement.media_type + ' message'})
@@ -124,6 +125,8 @@ function Messages({ messages }) {
   }).filter((arr) => arr.length > 0).flat().map((msg,index) => ({...msg,index}))
 
   let [currentIndex, setCurrentIndex] = useState(0) // Start from 0, not length-1
+
+  console.log(sortedMessages)
 
   // Reset currentIndex if it's out of bounds
   useEffect(() => {
@@ -176,7 +179,6 @@ function Messages({ messages }) {
     }
   }
 
-  // Attach scroll event listener to containerRef (not className)
   useEffect(() => {
     const container = document.getElementsByClassName('hellWi')[0]// Use the ref directly
 
@@ -192,11 +194,23 @@ function Messages({ messages }) {
     }
   }, [pinnedMessages, currentIndex]) // Include currentIndex in dependencies
 
+  const [selectedData,setSelectedData] = useState([])
+
+  const {deleteMessages} = useDeleteMessages()
+
+  const handleDeleteMessages = async () => {
+    await deleteMessages({
+      message_ids:selectedData.filter(d => d.type === 'message').map((d) => d.id),
+      media_ids:selectedData.filter(d => d.type === 'media').map((d) => d.id)
+    })
+    setSelectedData([])
+
+  }
 
   return (
     <div
       ref={containerRef}
-      className="overflow-y-auto flex-1 p-4 "
+      className={`overflow-y-auto flex-1 h-full  ${pinnedMessages.length > 0 || selectedData.length > 0 ?'pt-16':''}`}
     >
       {pinnedMessages.length > 0 && (
         <div className={'w-full z-20 h-[70px] overflow-auto absolute top-0 left-0'}>
@@ -208,8 +222,25 @@ function Messages({ messages }) {
         </div>
       )}
 
+      {selectedData.length > 0 && (
+        <div className={'w-full  z-20 xl:h-[70px] lg:h-[70px] md:h-[70px] sm:h-[60px] h-[50px] bg-white px-5 overflow-auto absolute xl:text-[16px] lg:text-[16px] md:text-[14px] sm:text-[12px] text-[12px] top-0 left-0 flex items-center justify-between'}>
+          {selectedData.length + ' selected items'}
+          <div className={'flex items-center space-x-2'}>
+            <ShareMessage setSelectedData={setSelectedData} variant={'all'} message_ids={selectedData.filter(d => d.type === 'message').map((d) => d.id)}
+            media_ids={selectedData.filter(d => d.type === 'media').map((d) => d.id)}
+            />
+             <Button onClick={handleDeleteMessages} className={'xl:text-[14px] lg:text-[14px] md:text-[14px] sm:text-[11px] text-[10px] xl:gap-2 lg:gap-2 md:gap-2 sm:gap-1 gap-0 xl:px-4 lg:px-4 md:px-4 sm:px-2 px-2 xl:py-2 lg:py-2 md:py-2 sm:py-1 py-1'} variant={'destructive'}>
+              <Trash2 className={'xl:h-4 xl:w-4 lg:h-4 lg:w-4 md:h-3 md:w-3 sm:w-3 sm:h-3 h-3 w-3 xl:mr-2 lg:mr-2 md:mr-2 sm:mr-1 mr-1'}/>
+              Delete
+            </Button>
+          </div>
+        </div>
+      )}
+
       {sortedMessages.map((message) => (
-        <Message
+          message?.type ? <CallMessage key={message?.id} call={message}/> :<Message
+            selectedData={selectedData}
+            setSelectedData={setSelectedData}
           media={media}
           key={message.id}
           ref={(ref) => registerMessageRef(message.id, ref)}

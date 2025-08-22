@@ -50,14 +50,6 @@ function CreateGroupDialog() {
     const getUsers =async () => {
       setLoadingFetch(true)
       const friends = authUser.user.friends
-      // const friendUsers = await Promise.all(
-      //     friends.map((userF) => getUser(userF))
-      // )
-      // for (const friendId of friends) {
-      //   const fr = await getUser(friendId)
-      //   friendUsers.push(fr)
-      // }
-      // console.log(friendUsers,84)
       const convs = authUser.user.conversations.map(conv => conv.participants.filter((part) => part.id != authUser.user.id)).flat()
       const groups = authUser.user.groups.map(group => group.members).flat().filter((mem) => mem.id != authUser.user.id)
 

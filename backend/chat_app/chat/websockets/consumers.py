@@ -226,7 +226,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
     async def getReceiverChannelName(self,userId):
         try:
             if userId:
-                user_key = str(userId)  # convert UUID to string for lookup
+                user_key = str(userId)
                 channel_name = await redis_client.hget(REDIS_USER_SID_MAP, user_key)
                 return channel_name
         except ConnectionError as e:
@@ -275,6 +275,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
             await self.end_group_call(text_data_json)
         elif event == 'current-group-call-get':
             await self.getCurrentGroupCall(text_data_json)
+        elif event == 'create-conv':
+            await self.create_conv(text_data_json)
 
 
     async def isTyping(self,data):
@@ -331,19 +333,13 @@ class ChatConsumer(AsyncWebsocketConsumer):
         }))
 
     async def message_update(self, event):
-        print('miamiau')
-        print(event, 952956)
         message = event['data']
-
-        # Log the channel name before sending the message
-        print(f"Sending to channel: {self.channel_name}")
 
         await self.send(text_data=json.dumps({
             'event': 'messageUpdated',
             'action':event['action'],
             'message': message
         }))
-        print("Message sent to the WebSocket")
 
     async def user_update(self, event):
         data = event['data']
@@ -916,3 +912,20 @@ class ChatConsumer(AsyncWebsocketConsumer):
             'action': event['action'],
             'data': event['data']
         }))
+
+    async def create_conv(self, data):
+        receiver_id = data.get('receiver_id')
+        conversation = await create_conversation(self.user_id, receiver_id)
+        await self.channel_layer.send(self.channel_name, {
+            "type": "message.update",
+            'action': 'convAdded',
+            'data': conversation
+        })
+
+        receiver_channel = await self.getReceiverChannelName(receiver_id)
+        if receiver_channel:
+            await self.channel_layer.send(receiver_channel, {
+                "type": "message.update",
+                'action': 'convAdded',
+                'data': conversation
+            })

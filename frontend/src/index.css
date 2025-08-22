@@ -142,3 +142,6 @@ All colors MUST be HSL.
   caret-color: white;
 }
 
+input[type='date']{
+  width: 100%;
+}

@@ -10,13 +10,13 @@ import {
     Download,
     Headphones,
     Image,
-    MoreVertical,
+    MoreVertical, Phone,
     Pin,
     PinOff, Trash2,
     Video
 } from "lucide-react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu.jsx";
 import {Button} from "../ui/button.jsx";
 import useArchiveConversation from "../../hooks/USER/CONVERSATION/useArchiveConversation.jsx";
 import usePinConversation from "../../hooks/USER/CONVERSATION/usePinConversation.jsx";
@@ -62,16 +62,18 @@ function Conversation({conversation,setLeftSidebarOpen}) {
     useEffect(() => {
         let msg_d;
         const msg = convMessages[convMessages?.length - 1];
+        const calls = authUser.user.calls.filter((call) => call.conversationId === conversation.id)
+        const call = calls[calls.length - 1]
+        let msgDate = new Date(msg?.created_at)
+        let callDate = new Date(call?.created_at)
 
-        // Ensure media is always an array
+
         const msg_media = msg?.media || [];
 
-        // Handle multiple photos
         const photos = msg_media.filter(med => med.media_type === "photo");
         const videos = msg_media.filter(med => med.media_type === "video");
         const audios = msg_media.filter(med => med.media_type === "audio");
 
-        // Display message based on available media
         if (photos.length > 0) {
             if (photos.length === 1){
                 msg_d = `Photo`;
@@ -91,7 +93,11 @@ function Conversation({conversation,setLeftSidebarOpen}) {
                 msg_d = `${audios.length} Audios`;
             }
         } else if (msg?.message) {
-            msg_d = msg.message.slice(0, 20); // Show the first 20 characters of the message
+            msg_d = msg.message.slice(0, 20);
+        }
+
+         if (msgDate - callDate < 0){
+            msg_d = call.hostId === authUser.user.id ? 'Outgoing Call' + call.type : 'Incoming Call' + call.type
         }
 
         setLastMessage(msg_d);
@@ -121,7 +127,14 @@ function Conversation({conversation,setLeftSidebarOpen}) {
                     {lastMessage}
                 </div>
             );
-        }else {
+        }else if(lastMessage.includes('Call')) {
+              return (
+                <div className="flex items-center gap-2">
+                    {lastMessage.slice(13) === 'voice' ? <Phone className={'text-white w-4 h-4'}/> : <Video className={'text-white w-4 h-4'}/> }
+                    {lastMessage.slice(0,13)}
+                </div>
+            );
+        } else {
             return (
                 <div className="flex items-center gap-2">
                     {lastMessage.length > 20 ?lastMessage.slice(0,20) + '...' : lastMessage}

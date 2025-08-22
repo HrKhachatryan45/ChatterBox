@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu.jsx";
 import {Select, SelectContent, SelectItem, SelectLabel, SelectTrigger} from "../ui/select.jsx";
 import CallDuration from "./CallDuration.jsx";
 
@@ -55,9 +55,9 @@ const CallInterface = ({
   const [isMinimized, setIsMinimized] = useState(false);
   const {socket} = useSocketContext()
 
-    const isMobile = () => {
-      return /Mobi|Android|iPhone|iPad|iPod|Windows Phone/i.test(navigator.userAgent);
-    };
+  const isMobile = () => {
+    return /Mobi|Android|iPhone|iPad|iPod|Windows Phone/i.test(navigator.userAgent);
+  };
 
   const isInitialized = useRef(null)
   useEffect(() => {

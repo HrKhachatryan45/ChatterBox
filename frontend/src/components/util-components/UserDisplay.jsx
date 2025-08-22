@@ -16,7 +16,7 @@ import {
 import {Checkbox} from "../ui/checkbox.jsx";
 import {AvatarImage,AvatarFallback,Avatar} from "../ui/avatar.jsx";
 import {Badge} from "../ui/badge.jsx";
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import useUnBlockUser from "../../hooks/USER/USER_RELATED/useUnBlockUser.jsx";
 import useBlockUser from "../../hooks/USER/USER_RELATED/useBlockUser.jsx";
@@ -92,10 +92,19 @@ function UserDisplay({user,handleMemberToggle,selectedMembers}) {
         return userMember?.blocked_users?.includes(authUser.user.id) || authUser.user.blocked_users.includes(userMember.id)
     }
 
+    const {socket} = useSocketContext()
 
-      const handleMessageUser = (userId) => {
-        // Navigate to chat with this user
-      };
+  const handleMessageUser = (userId) => {
+    const conversation =  authUser?.user?.conversations?.find((conv) => conv?.participants?.some((ptc) => ptc?.id === userId) && conv?.participants?.some((ptc) => ptc?.id === authUser?.user?.id))
+    if (!conversation){
+        socket.send(JSON.stringify({
+            'event':'create-conv',
+            'receiver_id':userId
+        }))
+    }else {
+        navigate('/conversation/'+conversation.id)
+    }
+  };
 
     const {triggerOutgoingCall} =useCallContext()
 

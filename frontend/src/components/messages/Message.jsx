@@ -14,7 +14,7 @@ import {
     Heart,
     Pin,
     Trash2,
-    PinOff
+    PinOff, CircleMinus
 } from "lucide-react";
 import useMarkMessageAsRead from "../../hooks/USER/MESSAGE/useMarkMessageAsRead.jsx";
 import {Tooltip, TooltipContent, TooltipProvider, TooltipTrigger} from "../ui/tooltip";
@@ -24,16 +24,16 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
     DropdownMenuSeparator,
-    DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent
-} from "../ui/dropdown-menu";
+} from "../ui/dropdown-menu.jsx";
 import {Button} from "../ui/button.jsx";
 import useDeleteMessage from "../../hooks/USER/MESSAGE/useDeleteMessage.jsx";
 import useDeleteMedia from "../../hooks/USER/MESSAGE/useDeleteMedia.jsx";
 import usePinMessage from "../../hooks/USER/MESSAGE/usePinMessage.jsx";
-import useUnunPinMessage from "../../hooks/USER/MESSAGE/useUnpinMessage.jsx";
 import useUnPinMessage from "../../hooks/USER/MESSAGE/useUnpinMessage.jsx";
 import MediaCarousel from "../util-components/MediaCarousel.jsx";
 import useToggleReactToMessage from "../../hooks/USER/MESSAGE/useToggleReactToMessage.jsx";
+import ShareMessage from "../util-components/ShareMessage.jsx";
+import {Checkbox} from "../ui/checkbox.jsx";
 
 const document_names = {
   pdf: 'PDF', doc: 'Word', docx: 'Word',
@@ -44,12 +44,45 @@ const document_names = {
   mov: 'Video', zip: 'Archive', rar: 'Archive'
 };
 
-const Message = forwardRef(({ message, isLast,media }, ref) => {
+const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData }, ref) => {
+   const isMobile = () => {
+    return /Mobi|Android|iPhone|iPad|iPod|Windows Phone/i.test(navigator.userAgent);
+  };
   const { authUser } = useAuthContext();
   const isFromMe = message.sender.id === authUser.user.id;
   const [fileSizes, setFileSizes] = useState({});
   const { markAsRead } = useMarkMessageAsRead();
   const localRef = useRef();
+
+  const [mediaDropdownOpen, setMediaDropdownOpen] = useState({});
+  const [messageDropdownOpen, setMessageDropdownOpen] = useState(false);
+
+  const handleOpenMediaDropDown = (ev, mediaId) => {
+    ev.preventDefault();
+    setMediaDropdownOpen(prev => ({
+      ...prev,
+      [mediaId]: !prev[mediaId]
+    }));
+  };
+
+  const handleOpenMessageDropDown = (ev) => {
+    ev.preventDefault();
+    setMessageDropdownOpen(!messageDropdownOpen);
+  };
+
+    const handleOpenMediaDropDownTouch = (ev, mediaId) => {
+    ev.preventDefault();
+    setMediaDropdownOpen(prev => ({
+      ...prev,
+      [mediaId]: !prev[mediaId]
+    }));
+  };
+
+  const handleOpenMessageDropDownTouch = (ev) => {
+    ev.preventDefault();
+    setMessageDropdownOpen(!messageDropdownOpen);
+  };
+
 
   const renderMessageWithLinks = () => {
   const linkRegex = /(?:https?|ftp|mailto):\/\/[^\s/$.?#].[^\s]*/g;
@@ -58,6 +91,8 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
   let currentPlaceIndex = 0;
 
   const linksX = message.message.match(linkRegex);
+
+
 
   if (linksX?.length > 0) {
     for (const link of linksX) {
@@ -222,9 +257,6 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
 
     };
 
-    const handleShareMessage = (messageId,mediaId) => {
-    };
-
     const {deleteMessage} = useDeleteMessage()
     const {deleteMedia} = useDeleteMedia()
 
@@ -274,17 +306,28 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
       const [mediaWidths, setMediaWidths] = useState([]);
   const mediaRefs = useRef([]);
 
-  // Track the width of each media element
   useEffect(() => {
     const widths = mediaRefs.current.map((mediaRef) => mediaRef?.clientWidth +10);
     setMediaWidths(widths);
   }, [message.media]);
+  
 
+  const handleToggleSelect = (id,type) => {
+      setSelectedData((prev) => {
+          if (!prev.some(x => x.id === id)){
+              return [...prev,{type,id}]
+          }else {
+              return [...prev.filter(x => x.id !== id)]
+          }
+      })
+  }
+  
+  
   return (
    <TooltipProvider>
       <div
       ref={setRefs}
-      className={`flex ${isFromMe ? 'justify-end' : 'justify-start'} mb-4 w-full `}
+      className={`flex ${isFromMe ? 'justify-end' : 'justify-start'} mb-4 w-full  rounded-md px-4   `}
       data-message-id={message.id}
     >
       <div className={`flex items-end gap-2 w-full  ${isFromMe ? 'flex-row-reverse' : 'flex-row'}`}>
@@ -299,8 +342,15 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
 
         <div className={`flex flex-col gap-2 w-full ${isFromMe ? 'items-end' : 'items-start'} `}>
           {message.media?.map((media,index) => (
-            <div key={media.id} className={`flex items-center w-full ${isFromMe ? 'flex-row justify-end' : '!justify-end flex-row-reverse '} group  relative`}>
-            <DropdownMenu>
+            <div
+                onClick={(e) => {
+            if (selectedData.length > 0) {
+              handleToggleSelect(media.id, 'media');
+            }
+            }}
+                key={media.id} className={`p-2 ${selectedData.some((u) => u.id === media.id)?'bg-primary/20 ':''} rounded-lg flex items-center w-full ${isFromMe ? 'flex-row justify-end' : '!justify-end flex-row-reverse '} group  relative`}>
+            <DropdownMenu open={mediaDropdownOpen[media.id] || false}
+        onOpenChange={(open) => setMediaDropdownOpen(prev => ({...prev, [media.id]: open}))}>
                 <DropdownMenuTrigger asChild>
                     <Button
                         variant="ghost"
@@ -316,7 +366,6 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
                     sideOffset={8}
                 >
                         <DropdownMenuItem
-                            onClick={() => handleDownloadMedia(media.media_file,media.media_name)}
                             className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors"
                         >
                             <Download className="mr-3 h-4 w-4 text-accent" />
@@ -324,33 +373,52 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
                         </DropdownMenuItem>
 
                     <DropdownMenuItem
-                        onClick={handleShareMessage}
                         className="cursor-pointer hover:bg-blue-500/10 focus:bg-blue-500/10 rounded-lg mx-1 my-0.5 transition-colors"
                     >
-                        <Share className="mr-3 h-4 w-4 text-blue-500" />
-                        <span className="font-medium">Share</span>
+                        <ShareMessage media_ids={[media.id]} message_ids={[]}/>
                     </DropdownMenuItem>
 
 
 
                     {media.is_pinned ?<DropdownMenuItem
-                        onClick={() => handleUnPinMessage(message.id,media.id)}
+                        onClick={(ev) => {
+                            ev.stopPropagation()
+                            handleUnPinMessage(message.id,media.id)
+                        }}
+
                         className="cursor-pointer hover:bg-amber-500/10 focus:bg-amber-500/10 rounded-lg mx-1 my-0.5 transition-colors"
                     >
                         <PinOff className="mr-3 h-4 w-4 text-amber-500" />
                         <span className="font-medium">Unpin Message</span>
                     </DropdownMenuItem> : <DropdownMenuItem
-                        onClick={() => handlePinMessage(message.id,media.id)}
+                        onClick={(ev) => {
+                            ev.stopPropagation()
+                            handlePinMessage(message.id,media.id)
+                        }}
                         className="cursor-pointer hover:bg-amber-500/10 focus:bg-amber-500/10 rounded-lg mx-1 my-0.5 transition-colors"
                     >
                         <Pin className="mr-3 h-4 w-4 text-amber-500" />
                         <span className="font-medium">Pin Message</span>
                     </DropdownMenuItem>}
+                    
+                  <DropdownMenuItem
+                    onClick={(ev) => {
+                        ev.stopPropagation()
+                        handleToggleSelect(media.id,'media')
+                    }}
+                    className="cursor-pointer hover:bg-primary/10 focus:bg-primary/10 rounded-lg mx-1 my-0.5 transition-colors"
+                >
+                    {!selectedData.some(u => u.id === media.id)?<Check className="mr-3 h-4 w-4 text-primary" />:<CircleMinus className="mr-3 h-4 w-4 text-primary" />}
+                    <span className="font-medium">{!selectedData.some(u => u.id === media.id)?'Select Media':'Deselect Media'}</span>
+                </DropdownMenuItem>
 
                     {isFromMe && <DropdownMenuSeparator className="mx-2 my-2 border-t-2 border-gray-200" />}
 
                     {isFromMe && <DropdownMenuItem
-                        onClick={() => handleDeleteMedia(media.id)}
+                        onClick={(ev) => {
+                            ev.stopPropagation()
+                            handleDeleteMedia(media.id)
+                        }}
                         className="cursor-pointer hover:bg-destructive/10 focus:bg-destructive/10  focus:text-destructive rounded-lg mx-1 my-0.5 transition-colors"
                     >
                         <Trash2 className="mr-3 h-4 w-4 text-destructive" />
@@ -405,7 +473,17 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
                  </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-              <div  onClick={!['file','audio'].includes(media.media_type) ? (() => openCarousel(media.id)):null} className={`medFile rounded-2xl overflow-hidden  ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-foreground rounded-bl-md'}`}>
+                  {selectedData.length > 0 && (
+                              <div className={`absolute ${isFromMe ? 'left-[0px]' : 'right-[0px]'} top-1 transform -translate-y-1/2`}>
+                                  <Checkbox className={`absolute mt-4  ${!isFromMe?'right-2':'left-2'}`} checked={selectedData.some((u) => u.id === media.id)}  onCheckedChange={(ev) =>{
+                                      ev.stopPropagation()
+                                       handleToggleSelect(media.id,'media')
+                                  }}/>
+                              </div>
+                           )}
+              <div              style={{ touchAction: isMobile() ? 'none' : 'auto' }}
+                onContextMenu={(ev) => handleOpenMediaDropDown(ev, media.id)}
+                onTouchStart={(ev) => handleOpenMediaDropDownTouch(ev, media.id)}  onClick={!['file','audio'].includes(media.media_type) ? (() => openCarousel(media.id)):null} className={`medFile rounded-2xl overflow-hidden  ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-foreground rounded-bl-md'}`}>
                 {media.media_type === 'photo' && (
                   <img
                     src={media.media_file}
@@ -506,9 +584,18 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
             </div>
           ))}
             {message.message && (
-                       <div className={`flex gap-2 group relative w-full items-center ${isFromMe ? 'justify-end' : '!justify-end flex-row-reverse'} `}>
-                                     {/* Message Actions Dropdown */}
-                                  <DropdownMenu>
+                       <div
+
+                           onClick={() => {
+                            if (selectedData.length > 0) {
+                              handleToggleSelect(message.id, 'message');
+                            }
+                            }}
+                           className={` 
+                       ${selectedData.some((u) => u.id === message.id)?'bg-primary/20':''}
+                       flex gap-2 p-2 rounded-md group relative w-full items-center ${isFromMe ? 'justify-end' : '!justify-end flex-row-reverse'} `}>
+                                  <DropdownMenu   open={messageDropdownOpen}
+                                onOpenChange={setMessageDropdownOpen} >
                                         <DropdownMenuTrigger asChild>
                                             <Button
                                                 variant="ghost"
@@ -524,7 +611,10 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
                                             sideOffset={8}
                                         >
                                                 <DropdownMenuItem
-                                                    onClick={handleCopyMessage}
+                                                    onClick={(ev) => {
+                                                        ev.stopPropagation()
+                                                        handleCopyMessage()
+                                                    }}
                                                     className="cursor-pointer hover:bg-primary/10 focus:bg-primary/10 rounded-lg mx-1 my-0.5 transition-colors"
                                                 >
                                                     <Copy className="mr-3 h-4 w-4 text-primary" />
@@ -532,26 +622,43 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
                                                 </DropdownMenuItem>
 
                                             <DropdownMenuItem
-                                                onClick={handleShareMessage}
+                                                onClick={(ev) =>{
+                                                     ev.stopPropagation()
+                                                    ev.preventDefault()
+                                                }}
                                                 className="cursor-pointer hover:bg-blue-500/10 focus:bg-blue-500/10 rounded-lg mx-1 my-0.5 transition-colors"
                                             >
-                                                <Share className="mr-3 h-4 w-4 text-blue-500" />
-                                                <span className="font-medium">Share</span>
+                                                <ShareMessage media_ids={[]} message_ids={[message.id]}/>
                                             </DropdownMenuItem>
                                                    {message.is_pinned ?<DropdownMenuItem
-                                                        onClick={() => handleUnPinMessage(message.id)}
+                                                        onClick={(ev) => {
+                                                            ev.stopPropagation()
+                                                            handleUnPinMessage(message.id)
+                                                        }}
                                                         className="cursor-pointer hover:bg-amber-500/10 focus:bg-amber-500/10 rounded-lg mx-1 my-0.5 transition-colors"
                                                     >
                                                         <PinOff className="mr-3 h-4 w-4 text-amber-500" />
                                                         <span className="font-medium">Unpin Message</span>
                                                     </DropdownMenuItem> : <DropdownMenuItem
-                                                        onClick={() => handlePinMessage(message.id)}
+                                                        onClick={(ev) =>{
+                                                            ev.stopPropagation()
+                                                             handlePinMessage(message.id)
+                                                        }}
                                                         className="cursor-pointer hover:bg-amber-500/10 focus:bg-amber-500/10 rounded-lg mx-1 my-0.5 transition-colors"
                                                     >
                                                         <Pin className="mr-3 h-4 w-4 text-amber-500" />
                                                         <span className="font-medium">Pin Message</span>
                                                     </DropdownMenuItem>}
-
+                                                <DropdownMenuItem
+                                                    onClick={(ev) => {
+                                                        ev.stopPropagation()
+                                                        handleToggleSelect(message.id,'message')
+                                                    }}
+                                                    className="cursor-pointer hover:bg-primary/10 focus:bg-primary/10 rounded-lg mx-1 my-0.5 transition-colors"
+                                                >
+                                                    {!selectedData.some(u => u.id === message.id)?<Check className="mr-3 h-4 w-4 text-primary" />:<CircleMinus className="mr-3 h-4 w-4 text-primary" />}
+                                                    <span className="font-medium">{!selectedData.some(u => u.id === message.id)?'Select Message':'Deselect Message'}</span>
+                                                </DropdownMenuItem>
                                             {isFromMe && <DropdownMenuSeparator className="mx-2 my-2 border-t-2 border-gray-200" />}
 
                                             {isFromMe && (
@@ -620,10 +727,12 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
                                              </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
-                              <div className={`px-4 py-2 w-fit relative rounded-2xl ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-foreground rounded-bl-md'}`}>
+                              <div  style={{ touchAction: isMobile() ? 'none' : 'auto' }}
+                            onContextMenu={handleOpenMessageDropDown}
+                            onTouchStart={handleOpenMessageDropDownTouch} className={`px-4 py-2 w-fit relative rounded-2xl ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-foreground rounded-bl-md'}`}>
                                 {renderMessageWithLinks(message.message)}
                                 {message.reactions && message.reactions.length > 0 && (
-                                  <div className={`absolute ${isFromMe?'right-0':'left-0'}  bottom-[-20px] flex flex-wrap gap-1 mt-2 ${isFromMe ? 'justify-end' : 'justify-start'}`}>
+                                  <div className={`absolute ${isFromMe?'right-2':'left-2'}  bottom-[-20px] flex flex-wrap gap-1 mt-2 ${isFromMe ? 'justify-end' : 'justify-start'}`}>
                                       <DropdownMenu >
                                                     <DropdownMenuTrigger asChild>
                                           <button className="flex items-center gap-1 px-2 py-1 rounded-full bg-background/80 hover:bg-background border border-border/50 hover:border-border transition-all duration-200 hover:scale-105">
@@ -671,9 +780,14 @@ const Message = forwardRef(({ message, isLast,media }, ref) => {
                                   </div>
                                 )}
                               </div>
-
-
-
+                           {selectedData.length > 0 && (
+                              <div className={`absolute ${isFromMe ? 'left-[0px]' : 'right-[0px]'} top-1 transform -translate-y-1/2`}>
+                                  <Checkbox className={`absolute mt-4  ${!isFromMe?'right-2':'left-2'}`} checked={selectedData.some((u) => u.id === message.id)}  onCheckedChange={(ev) =>{
+                                      ev.stopPropagation()
+                                       handleToggleSelect(message.id,'message')
+                                  }}/>
+                              </div>
+                           )}
                        </div>
             )}
 

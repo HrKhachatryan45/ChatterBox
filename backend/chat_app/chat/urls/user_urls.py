@@ -45,4 +45,7 @@ urlpatterns = [
     path('makeNotificationsRead',views.makeNotificationsRead,name='makeNotificationsRead'),
     path('getUsersByIds',views.getUsersByIds,name='getUsersByIds'),
     path('getUsersBySearch/<str:searchQuery>',views.getUsersBySearch,name='getUsersBySearch'),
+    path('shareMessage',views.shareMessage,name='shareMessage'),
+    path('deleteMessages',views.deleteMessages,name='deleteMessages'),
+    path('deleteCalls',views.deleteCalls,name='deleteCalls'),
 ]

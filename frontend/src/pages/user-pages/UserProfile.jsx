@@ -99,6 +99,20 @@ function UserProfile() {
         await blockUser(user.id)
     }
 
+    const {socket} = useSocketContext()
+
+     const handleMessageUser = () => {
+      const conversation =  authUser?.user?.conversations?.find((conv) => conv?.participants?.some((ptc) => ptc?.id === user.id) && conv?.participants?.some((ptc) => ptc?.id === authUser?.user?.id))
+      if (!conversation){
+          socket.send(JSON.stringify({
+              'event':'create-conv',
+              'receiver_id':userId
+          }))
+      }else {
+          navigate('/conversation/'+conversation.id)
+      }
+    };
+
 
     const navigate = useNavigate()
 
@@ -207,7 +221,7 @@ function UserProfile() {
                       Edit Profile
                     </Button>
                   </div> : <div className="flex flex-wrap gap-3">
-                    <Button className="gap-2">
+                    <Button className="gap-2" onClick={handleMessageUser}>
                       <MessageCircle className="w-4 h-4" />
                       Message
                     </Button>

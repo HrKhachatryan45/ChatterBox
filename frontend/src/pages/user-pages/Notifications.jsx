@@ -110,6 +110,8 @@ const getNotificationIcon = (type) => {
       const {onlineUsers} = useSocketContext()
 
 
+
+
   return (
     <div className="flex h-screen bg-background">
       <NavigationSidebar />

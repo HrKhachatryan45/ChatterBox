@@ -9,14 +9,14 @@ import {
     Headphones,
     Image,
     LogOut,
-    MoreVertical,
+    MoreVertical, Phone,
     Pin,
     PinOff,
     Trash2,
     Video
 } from "lucide-react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu.jsx";
 import {Button} from "../ui/button.jsx";
 import usePinGroup from "../../hooks/USER/GROUP/usePinGroup.jsx";
 import useUnPinGroup from "../../hooks/USER/GROUP/useUnPinGroup.jsx";
@@ -107,6 +107,10 @@ function Group({group,setLeftSidebarOpen}) {
         let msg_d;
 
         const msg = groupMessages[groupMessages.length - 1];
+        const calls = authUser.user.calls.filter((call) => call.conversationId === group.id)
+        const call = calls[calls.length - 1]
+        let msgDate = new Date(msg?.created_at)
+        let callDate = new Date(call?.created_at)
 
         // Ensure media is always an array
         const msg_media = msg?.media || [];
@@ -139,6 +143,11 @@ function Group({group,setLeftSidebarOpen}) {
             msg_d = msg.message; // Show the first 20 characters of the message
         }
 
+        if (msgDate - callDate < 0){
+            msg_d = call.hostId === authUser.user.id ? 'Outgoing Call' + call.type : 'Incoming Call' + call.type
+        }
+
+
         setLastMessage(msg_d);
     }, [authUser.user, group]);
 
@@ -164,6 +173,13 @@ function Group({group,setLeftSidebarOpen}) {
                 <div className="flex items-center gap-2">
                     <Headphones className="text-white w-4 h-4" />
                     {lastMessage}
+                </div>
+            );
+        }else if(lastMessage.includes('Call')) {
+              return (
+                <div className="flex items-center gap-2">
+                    {lastMessage.slice(13) === 'voice' ? <Phone className={'text-white w-4 h-4'}/> : <Video className={'text-white w-4 h-4'}/> }
+                    {lastMessage.slice(0,13)}
                 </div>
             );
         }else {

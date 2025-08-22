@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, useRef } from "react";
 import { useAuthContext } from "./useAuthContext.jsx";
+import {useNavigate} from "react-router-dom";
 
 export const SocketContext = createContext();
 
@@ -96,7 +97,7 @@ export const SocketContextProvider = ({ children }) => {
     }, [authUser?.user?.id]); // This effect will run when the `authUser` changes (i.e., when logged in)
 
     // FORR MEE NOT TO GET ANGRY AGAIN REMEMBER IF AUTHUSER DOESNT WORK USE LOCALSTORAGE THEN WE WILL FIX ITTT !!!!!!!!!!!
-
+    const navigate = useNavigate()
     useEffect(() => {
 
         if (socket) {
@@ -149,6 +150,39 @@ export const SocketContextProvider = ({ children }) => {
                             const updatedUser = {...authUser.user,[msg_type]:updatedMessages}
                             localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token: authUser.access_token}))
                             setAuthUser(prev => ({user:updatedUser,access_token: prev.access_token}))
+                        }
+                        else if (action === 'convAdded'){
+                             let userH = JSON.parse(localStorage.getItem('user'))
+                              let convs = userH.user.conversations
+                              convs.push(msg_data)
+                              let updatedUser = {...userH.user,conversations:convs}
+                              localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token:userH.access_token}))
+                              setAuthUser({user:updatedUser,access_token:userH.access_token})
+                            navigate('/conversation/'+msg_data.id)
+                        }
+                        else if (action === 'deleteCall'){
+                            let callId = msg_data.callId
+                            let calls = user.user.calls
+                            const updatedCalls = calls.filter((msg) => msg.id !== callId)
+                            const updatedUser = {...authUser.user,calls:updatedCalls}
+                            localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token: authUser.access_token}))
+                            setAuthUser(prev => ({user:updatedUser,access_token: prev.access_token}))
+                        }
+                        else if(action === 'sharedMessagesReceived'){
+                             const user = JSON.parse(localStorage.getItem('user'))
+                            let conv_messages = user.user.conv_messages
+                            let group_messages = user.user.group_messages
+
+                            console.log(msg_data.message_list,5487)
+
+                            if (msg_data?.type === 'conv'){
+                                    conv_messages = [...conv_messages,...msg_data.message_list]
+                            }else {
+                                    group_messages = [...group_messages,...msg_data.message_list]
+                            }
+                            let updatedUser = {...user.user,conv_messages:conv_messages,group_messages:group_messages}
+                            localStorage.setItem('user',JSON.stringify({user:updatedUser,access_token:user.access_token}))
+                            setAuthUser({user:updatedUser,access_token:user.access_token})
                         }
                     }
                     else if (message.event === 'userUpdated'){

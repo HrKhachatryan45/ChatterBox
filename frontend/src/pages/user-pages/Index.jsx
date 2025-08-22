@@ -10,8 +10,6 @@ import Unauthorized from '@/components/util-components/Unauthorized'
 import UserSidebar from '@/components/chat/UserSidebar'
 import GroupSidebar from '@/components/chat/GroupSidebar'
 import {useLocation, useParams} from "react-router-dom";
-import useGetConversation from "../../hooks/USER/CONVERSATION/useGetConversation.jsx";
-import useGetGroup from "../../hooks/USER/GROUP/useGetGroup.jsx";
 import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 

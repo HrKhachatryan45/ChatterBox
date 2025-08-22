@@ -37,12 +37,16 @@ def toJson(user,userFromDB = None):
                 'email':userF.email,
                 'blocked_users':[str(userC.id) for userC in userF.blocked_users.all()],
                 'last_login': userF.last_login.isoformat() if userF.last_login else "",
-                'date_of_birth' : getUserFriendlyDate(userF.date_of_birth.isoformat())
+                'date_of_birth' : getUserFriendlyDate(userF.date_of_birth.isoformat()) if userF.date_of_birth else ""
             }
             friend_list.append(friend_obj)
         user_data['friends'] = friend_list
         user_data['last_login'] = user.last_login.isoformat() if user.last_login else ""
-        user_data['date_of_birth'] =getUserFriendlyDate(user.date_of_birth.isoformat())
+        if user.date_of_birth:
+            user_data['date_of_birth'] = getUserFriendlyDate(user.date_of_birth.isoformat())
+        else:
+            user_data['date_of_birth'] = ""  #
+
     return user_data
 
 def generate_jwt(user_id):
@@ -87,67 +91,70 @@ def convertToNormalObj(user,userFromDB):
     group_messages = []
     call_list = []
 
+    groups = Group.objects.filter(members=user.id)
+    group_list = []
+    group_messages = []  # Initialize here
+    call_list = []
+
     for group in groups:
         group_data = {
             'id': str(group.id),
             'name': group.name,
             'is_pinned': group.is_pinned,
             'is_archived': group.is_archived,
-            'members': [toJson(userX,userX) for userX in group.members.all()],
-            'wallpaper':group.wallpaper.url if group.wallpaper else None,
-            'wallpaper_gradient':group.wallpaper_gradient,
-            'image':group.image.url if group.image else None,
+            'members': [toJson(userX, userX) for userX in group.members.all()],
+            'wallpaper': group.wallpaper.url if group.wallpaper else None,
+            'wallpaper_gradient': group.wallpaper_gradient,
+            'image': group.image.url if group.image else None,
             'admin': str(group.admin.id),
             'created_at': group.created_at.isoformat()
         }
-
+        group_list.append(group_data)  # Add group to group_list
 
         messages = Message.objects.filter(groupId=group.id)
-        if len(messages) == 0:
-            group_messages = []
-        else:
-            for msg in messages:
-                sender = toJson(msg.sender, msg.sender)
-                receiver = toJson(msg.receiver, msg.receiver) if msg.receiver else None
-                msg_data = {
+
+        # Process messages for this group
+        for msg in messages:
+            sender = toJson(msg.sender, msg.sender)
+            receiver = toJson(msg.receiver, msg.receiver) if msg.receiver else None
+            msg_data = {
                 'id': str(msg.id),
-                'groupId': str(msg.groupId),
+                'groupId': str(msg.groupId) if msg.groupId else None,  # Fixed: access groupId.id
                 'sender': sender,
                 'is_read': msg.is_read.isoformat() if msg.is_read else '',
                 'is_pinned': msg.is_pinned,
                 'receiver': receiver,
                 'message': msg.message,
-                    'reactions': [
-                        {
-                            'user_id': str(reaction.user_id.id),
-                            'reaction_type': reaction.reaction_type
-                        }
-                        for reaction in Reaction.objects.filter(message=msg)
-                    ],
-                    'created_at': msg.created_at.isoformat()
+                'reactions': [
+                    {
+                        'user_id': str(reaction.user_id.id),
+                        'reaction_type': reaction.reaction_type
+                    }
+                    for reaction in Reaction.objects.filter(message=msg)
+                ],
+                'created_at': msg.created_at.isoformat()
             }
-                media_items = MessageMedia.objects.filter(messageId=msg.id)
 
-                media_list = [{
-                    'id': str(m.id),
-                    'media_type': m.media_type,
-                    'media_name':m.media_name,
-                    'is_read': m.is_read.isoformat() if m.is_read else '',
-                    'is_pinned': m.is_pinned,
-                    'media_file': m.media_file.url if m.media_file else None,
-                    'messageId': str(m.messageId),
-                           'reactions': [
-                        {
-                            'user_id': str(reaction.user_id.id),
-                            'reaction_type': reaction.reaction_type
-                        }
-                        for reaction in Reaction.objects.filter(media=m)
-                    ],
-                } for m in media_items]
+            media_items = MessageMedia.objects.filter(messageId=msg.id)
+            media_list = [{
+                'id': str(m.id),
+                'media_type': m.media_type,
+                'media_name': m.media_name,
+                'is_read': m.is_read.isoformat() if m.is_read else '',
+                'is_pinned': m.is_pinned,
+                'media_file': m.media_file.url if m.media_file else None,
+                'messageId': str(m.messageId) if m.messageId else None,  # Fixed: access messageId.id
+                'reactions': [
+                    {
+                        'user_id': str(reaction.user_id.id),
+                        'reaction_type': reaction.reaction_type
+                    }
+                    for reaction in Reaction.objects.filter(media=m)
+                ],
+            } for m in media_items]
 
-                msg_data['media'] = media_list
-                group_messages.append(msg_data)
-        group_list.append(group_data)
+            msg_data['media'] = media_list
+            group_messages.append(msg_data)  # Append to group_messages
 
         calls = Call.objects.filter(groupId=group.id)
         if len(calls) > 0:

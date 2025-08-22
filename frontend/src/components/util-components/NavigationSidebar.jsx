@@ -24,7 +24,8 @@ function NavigationSidebar({leftSideBarOpen,setLeftSidebarOpen}) {
 
   return (
     <div className="w-16 h-full bg-primary border-r border-primary/20 flex flex-col items-center py-4">
-      {location.pathname.includes('/group') || location.pathname.includes('/conversation') || location.pathname === '/chat'  ? <div className="lg:hidden xl:hidden md:flex sm:flex flex">
+      {location.pathname.includes('/group') || location.pathname.includes('/conversation') || location.pathname === '/chat'  ?
+          <section><div className="lg:hidden xl:hidden md:flex sm:flex flex">
            <Button
           variant="ghost"
           size="sm"
@@ -33,7 +34,10 @@ function NavigationSidebar({leftSideBarOpen,setLeftSidebarOpen}) {
         >
           {leftSideBarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </Button>
+
       </div>
+       <img src={'/images/icon-bright.svg'} className={'w-8 h-8  lg:w-10 lg:h-10 mb-6 lg:flex xl:flex md:hidden sm:hidden hidden'}/>
+          </section>
            :
        <img src={'/images/icon-bright.svg'} className={'w-8 h-8  lg:w-10 lg:h-10 mb-6 '}/>
         }

@@ -22,7 +22,7 @@ import  MediaCarousel  from "../util-components/MediaCarousel.jsx";
 import {useNavigate, useParams} from "react-router-dom";
 import {useAuthContext} from '@/context/useAuthContext.jsx'
 import {Badge} from "../ui/badge.jsx";
-import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu";
+import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import useGetLinkDetails from "../../hooks/USER/USER_RELATED/useGetLinkDetails.jsx";
 import useAddFriend from "../../hooks/USER/USER_RELATED/useAddFriend.jsx";
@@ -231,6 +231,17 @@ function GroupSideBar() {
               triggerOutgoingCall(userX,type,conversation.id)
 
       };
+       const handleMessageUser = (userId) => {
+      const conversation =  authUser?.user?.conversations?.find((conv) => conv?.participants?.some((ptc) => ptc?.id === userId) && conv?.participants?.some((ptc) => ptc?.id === authUser?.user?.id))
+      if (!conversation){
+          socket.send(JSON.stringify({
+              'event':'create-conv',
+              'receiver_id':userId
+          }))
+      }else {
+          navigate('/conversation/'+conversation.id)
+      }
+    };
 
     return (
         <ScrollArea className="w-[380px] h-full bg-card border-l border-border flex flex-col overflow-auto">
@@ -351,7 +362,7 @@ function GroupSideBar() {
                                                                 </DropdownMenuItem>
                                                             ))}
                                                             {!isUserBlocked(member) && <>
-                                                             <DropdownMenuItem>
+                                                             <DropdownMenuItem onClick={() => handleMessageUser(member.id)}>
                                                                 <MessageCircle className="w-4 h-4 mr-2"/>
                                                                 Send Message
                                                             </DropdownMenuItem>

@@ -4,13 +4,15 @@ import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.jsx";
-import { Search, Phone, Video, PhoneCall, PhoneIncoming, PhoneMissed, Clock } from "lucide-react";
-import {useEffect, useState} from "react";
+import {Search, Phone, Video, PhoneCall, PhoneIncoming, PhoneMissed, Clock, Loader2, Trash2} from "lucide-react";
+import React, {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import {useCallContext} from "../../context/useCallContext.jsx";
 import {useGroupCallContext} from "../../context/useGroupCallContext.jsx";
+import useDeleteCalls from "../../hooks/USER/CALLS/useDeleteCalls.jsx";
+import {Checkbox} from "../../components/ui/checkbox.jsx";
 
 
 function Calls() {
@@ -20,6 +22,16 @@ function Calls() {
   const [activeType,setActiveType] = useState('all')
 
   const [calls,setCalls] = useState(authUser?.user?.calls || [])
+
+     const [selectedItems,setSelectedItems] = useState([])
+
+      const handleNotToggle = (callId,obj) => {
+        setSelectedItems(prev =>
+            prev.some(x => x.id === callId)
+                ? prev.filter(x => x.id !== callId)
+                : [...prev,{id:callId,[obj.specId]:obj.id}]
+        );
+    };
 
   useEffect(() => {
     const filterAndGetCalls = async () => {
@@ -81,10 +93,23 @@ function Calls() {
     return callType === 'video' ? <Video className="w-4 h-4" /> : <Phone className="w-4 h-4" />;
   };
 
+    const {deleteAll,loadingNot} = useDeleteCalls()
+
+    const handleDeleteCall = async () => {
+        await deleteAll(selectedItems);
+        setSelectedItems([])
+    }
+
   const {onlineUsers} = useSocketContext()
 
     const {triggerOutgoingCall} = useCallContext()
     const {triggerOutgoingGroupCall} = useGroupCallContext()
+
+
+   const clearSelection = () => {
+     setSelectedItems([])
+  }
+
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
@@ -106,7 +131,8 @@ function Calls() {
               className="pl-10"
             />
           </div>
-            <div className="flex flex-wrap gap-2 justify-start">
+           <div className={'w-full flex items-center justify-between'}>
+                <div className="flex flex-wrap gap-2 justify-start">
               <Button onClick={() => setActiveType('all')} size="sm" className={`flex items-center gap-2 ${activeType === 'all' ? '' : 'bg-background text-black'}`}>
                 <Phone className="w-4 h-4" />
                 All Calls
@@ -120,7 +146,43 @@ function Calls() {
                 Conversation Calls
               </Button>
             </div>
+                <section className={'items-center justify-start xl:flex lg:flex md:flex sm:hidden hidden '}>
+                     {selectedItems.length > 0 && (
+                      <div className=" items-center gap-2  flex-wrap">
+                       {loadingNot ?<Button variant="outline" size="sm"  className="flex-1 md:flex-none">
+                          <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
+                          Deleting...
+                        </Button> : <Button variant="outline" size="sm" onClick={handleDeleteCall} className="flex-1 md:flex-none mr-2">
+                          <Trash2 className="w-4 h-4 mr-1 md:mr-2" />
+                          Delete ({selectedItems.length})
+                        </Button>}
+                        <Button variant="ghost" size="sm"  onClick={clearSelection}>
+                          Cancel
+                        </Button>
+                      </div>
+                    )}
+                </section>
+           </div>
+                <section className={'items-center justify-start xl:hidden lg:hidden md:hidden sm:flex flex mt-2 '}>
+                     {selectedItems.length > 0 && (
+                      <div className=" items-center gap-2  flex-wrap">
+                       {loadingNot ?<Button variant="outline" size="sm"  className="flex-1 md:flex-none">
+                          <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
+                          Deleting...
+                        </Button> : <Button variant="outline" size="sm" onClick={handleDeleteCall} className="flex-1 md:flex-none mr-2">
+                          <Trash2 className="w-4 h-4 mr-1 md:mr-2" />
+                          Delete ({selectedItems.length})
+                        </Button>}
+                        <Button variant="ghost" size="sm"  onClick={clearSelection}>
+                          Cancel
+                        </Button>
+                      </div>
+                    )}
+                </section>
+
         </div>
+
+
 
         {/* Tabs */}
         <Tabs value={activeTab} onValueChange={setActiveTab} className="flex-1 flex flex-col">
@@ -182,13 +244,30 @@ function Calls() {
                           </div>
                         </div>
 
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 items-center justify-center">
                           <Button onClick={() => isGroup?triggerOutgoingGroupCall(group,'voice'):triggerOutgoingCall(otherUserConv,'voice',conv.id)} size="sm" variant="ghost" className="p-2">
                             <Phone className="w-4 h-4" />
                           </Button>
                           <Button onClick={() => isGroup?triggerOutgoingGroupCall(group,'video'):triggerOutgoingCall(otherUserConv,'video',conv.id)} size="sm" variant="ghost" className="p-2">
                             <Video className="w-4 h-4" />
                           </Button>
+                        <Checkbox checked={selectedItems.some((x) => x.id == call.id)} onClick={(ev) => ev.stopPropagation()}
+                         onCheckedChange={() => {
+                            const toggleData = isGroup
+                              ? { id: call.groupId, specId: 'groupId' }
+                              : {
+                                  id: authUser.user.conversations
+                                    .find((c) => c.id === call.conversationId)
+                                    ?.participants
+                                    .find((ptc) => ptc.id !== authUser.user.id)
+                                    ?.id,
+                                  specId: 'receiverId'
+                                };
+
+                            handleNotToggle(call.id, toggleData);
+                          }}
+                        />
+
                         </div>
                       </div>
                       )
