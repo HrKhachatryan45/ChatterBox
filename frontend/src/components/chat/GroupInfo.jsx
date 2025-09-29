@@ -22,6 +22,9 @@ function GroupInfo({ setRightOpen, rightOpen }) {
 
     let onlineGroupMembers = 0;
     for (const member of group.members) {
+        if (onlineUsers.includes(member.id) && (!(member?.settings?.lastSeen ?? true))){
+            continue
+        }
         if (onlineUsers.includes(member.id) && member.id != authUser.user.id) {
             onlineGroupMembers += 1;
         }
@@ -70,12 +73,14 @@ function GroupInfo({ setRightOpen, rightOpen }) {
         window.addEventListener('storage', handleStorageChange);
 
         const handleCustomStorageChange = (e) => {
-            if (e.detail.key === 'activeCall') {
+           setTimeout(() => {
+        if (e.detail.key === 'activeCall') {
                 setIsInCallAlready(!!e.detail.newValue);
                 if (!e.detail.newValue && socket) {
                     checkCurrentGroupCall();
                 }
             }
+           },3000)
         };
 
         window.addEventListener('customStorageChange', handleCustomStorageChange);
@@ -144,17 +149,24 @@ function GroupInfo({ setRightOpen, rightOpen }) {
     }, []);
 
     return (
-        <div className={`p-4 border-b border-border bg-card relative`}>
+        <div className={`p-4 border-b border-border bg-card relative group-info`}>
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                    <Avatar className="w-12 h-12">
+                    <Avatar className="xl:w-12 lg:w-12 md:w-12 sm:w-12 w-10  xl:h-12 lg:h-12 md:h-12 sm:h-12 h-10">
                         <AvatarImage src={group.image}/>
                         <AvatarFallback className="bg-primary text-primary-foreground">
                             {group.name.charAt(0)}
                         </AvatarFallback>
                     </Avatar>
                     <div>
-                        <h2 className="font-semibold text-foreground">{group.name}</h2>
+                        {/* <h2 className="font-semibold text-foreground">{group.name}</h2> */}
+                                   <h2 className="flex-1 min-w-0 font-semibold text-foreground hidden sm:flex md:flex lg:flex xl:flex">
+                        {group.name}
+                        </h2>
+
+                         <h2 className="flex-1 min-w-0 font-semibold text-foreground xl:hidden lg:hidden md:hidden sm:hidden flex">
+                                {group.name.length > 17 ? group.name.slice(0,14)+'...':group.name}
+                            </h2>
                         <div className="text-sm text-muted-foreground">
                             {onlineGroupMembers == 0 ?
                                 <p>Offline</p> :

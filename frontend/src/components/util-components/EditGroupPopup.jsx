@@ -98,7 +98,7 @@ function EditGroupPopup({group}) {
             EDIT GROUP
           </Button>
         </DialogTrigger>
-        <DialogContent className="sm:max-w-lg !h-[80%] overflow-auto">
+        <DialogContent className="sm:max-w-lg xl:!h-[80%] lg:!h-[80%] md:!h-[80%] sm:!h-[80%] h-[95%] overflow-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-semibold">Edit Group</DialogTitle>
           </DialogHeader>
@@ -196,11 +196,11 @@ function EditGroupPopup({group}) {
             </div>
               <div className="space-y-3 space-x-3">
               <Label className="text-sm font-medium">Choose a Linear Background</Label>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid xl:grid-cols-4 lg:grid-cols-4 md:grid-cols-4 sm:grid-cols-3 grid-cols-3 gap-2">
                 {gradients.map((gradient) => (
                      <div
                       key={gradient.id}
-                      className={`w-24 h-16 rounded-lg ${gradient.gradient} cursor-pointer`}
+                      className={` h-16 rounded-lg ${gradient.gradient} cursor-pointer`}
                       onClick={() => {
                         setWallpaperPreview("")
                         setWallpaper(null)

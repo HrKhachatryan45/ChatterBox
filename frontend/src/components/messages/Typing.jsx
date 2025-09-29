@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar.jsx";
 import { Ellipsis } from "lucide-react";
 import { useLocation, useParams } from "react-router-dom";
 import { useAuthContext } from "../../context/useAuthContext.jsx";
-
+import { useCallback } from 'react';
 function Typing() {
     const { socket } = useSocketContext();
     const { getUser } = useGetUserById();
@@ -93,13 +93,52 @@ function Typing() {
     );
 
 
+        
+          const everyone_ids = useCallback(() => {
+            if (!authUser?.user) return [];
+          
+            return [
+              ...(authUser.user.friends || []),
+              ...(authUser.user.conversations
+                ?.map(c =>
+                  c.participants?.filter(ptc => ptc?.id !== authUser.user.id)
+                )
+                .flat() || []),
+              ...(authUser.user.groups
+                ?.map(g =>
+                  g.members?.filter(mem => mem?.id !== authUser.user.id)
+                )
+                .flat() || []),
+            ]
+              .map(u => u.id)                      // extract ids
+              .filter(Boolean)                     // remove null/undefined
+              .filter((v, i, arr) => arr.indexOf(v) === i); // deduplicate
+          }, [authUser?.user]);
+          
+        
+            const getShowingStatus = (user) => {
+              const contacts = everyone_ids()
+              if(!user?.settings?.profilePhotoVisibility){
+                return true
+              }
+              switch(user?.settings?.profilePhotoVisibility){
+                  case 'everyone':
+                      return true
+                  case 'contacts':
+                    return contacts.includes(user.id) 
+                  case 'nobody':
+                    return false
+              } 
+            }
+          
+    
     return (
         showTypingIndicator && typingUsers.length > 0  && (
-            <section ref={lastMessageRef} className="flex items-center justify-start !mt-6">
+            <section ref={lastMessageRef} className="flex items-center justify-start !mt-6 px-4">
                 <div className="w-fit flex items-center justify-center">
                     {typingUsers.map((typingUser) => (
                         <Avatar key={typingUser.id} className="w-8 h-8 mr-2">
-                            <AvatarImage src={typingUser?.profile_pic} />
+                            <AvatarImage src={getShowingStatus(typingUser)?typingUser?.profile_pic:null} />
                             <AvatarFallback className="bg-accent text-accent-foreground text-xs">
                                 {typingUser?.fullname?.[0] || 'U'}
                             </AvatarFallback>
@@ -107,7 +146,7 @@ function Typing() {
                     ))}
                 </div>
                 <div className={`relative rounded-xl gap-2 ml-2 px-4 py-2 text-[15px] shadow-md bg-[#F5F5F5] text-black bg-chat-message-received text-foreground rounded-bl-md mt-[-20px]`}>
-                    <Ellipsis className={'animate-pulse'} />
+                    <Ellipsis className={'animate-pulse text-black'} />
                 </div>
             </section>
         )

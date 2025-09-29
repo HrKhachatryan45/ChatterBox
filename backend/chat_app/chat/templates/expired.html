@@ -1,17 +1,122 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
+
 <head>
-    <title>Link Expired</title>
-    <style>
-        body { font-family: sans-serif; background: #fefefe; text-align: center; padding: 50px; }
-        .box { padding: 30px; border: 1px solid #ccc; border-radius: 10px; display: inline-block; background: #fff; }
-        h1 { color: #e53935; }
-    </style>
+  <title>ChatterBox - Verify Email</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="{{logo}}"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Zain:ital,wght@0,200;0,300;0,400;0,700;0,800;0,900;1,300;1,400&display=swap"
+    rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@100;200;300;400;500;600;700;800;900"
+    rel="stylesheet" type="text/css">
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #f8f8f9;
+      font-family: Montserrat, sans-serif;
+    }
+
+    .logoText {
+      font-family: "Zain", sans-serif;
+      font-weight: 400;
+      font-style: normal;
+      margin: 0;
+    }
+
+    .full-width {
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .content {
+      max-width: 100%;
+      margin: 0;
+    }
+
+    .row-content {
+      width: 100% !important;
+      margin: 0 auto;
+    }
+
+    .button {
+      background-color: #a94442;
+      border-radius: 60px;
+      color: #fff;
+      display: inline-block;
+      padding: 15px 30px;
+      text-decoration: none;
+      font-size: 16px;
+      font-family: Montserrat, sans-serif;
+    }
+
+    @media (max-width: 660px) {
+      .stack .column {
+        width: 100%;
+        display: block;
+      }
+    }
+  </style>
 </head>
+
 <body>
-    <div class="box">
-        <h1>⚠️ Link Expired</h1>
-        <p>This verification link has expired. Please request a new verification email.</p>
+
+  <!-- Top bar -->
+  <div style="background-color:#a94442;">
+    <div class="full-width">
+      <div class="row-content">
+        <div style="border-top:4px solid #a94442;"></div>
+      </div>
     </div>
+  </div>
+
+  <!-- Logo -->
+  <div style="background-color:#fff; text-align:center; padding:22px 0 25px;">
+    <div style="display:flex; justify-content:center; align-items:center;">
+      <img src="{{logo}}" alt="logo" style="width:40px; margin-right:5px;">
+      <h2 class="logoText">ChatterBox</h2>
+    </div>
+  </div>
+
+  <!-- Main Content -->
+  <div style="background-color:#fff; text-align:center; padding:40px 20px;">
+ 
+    <p style="font-size:25px; color:#555;">⚠️ Link Expired</p>
+        <p>This verification link has expired. Please request a new verification email.</p>
+      <p>If you think this is a mistake, please try logging in or request a new verification email.</p>
+   
+  </div>
+
+  <!-- Footer -->
+  <div style="background-color:#a94442; text-align:center; padding:40px 20px;">
+    <div style="display:flex; justify-content:center; align-items:center;">
+      <img src="{{logo}}" alt="logo" style="width:40px; margin-right:5px;">
+      <h2 class="logoText" style="color:white;">ChatterBox</h2>
+    </div>
+
+    <div style="margin:28px 0;">
+      <a href="https://www.facebook.com" target="_blank"><img src="{{facebook}}" width="32" alt="Facebook"></a>
+      <a href="https://www.twitter.com" target="_blank"><img src="{{twitter}}" width="32" alt="Twitter"></a>
+      <a href="https://www.instagram.com" target="_blank"><img src="{{instagram}}" width="32" alt="Instagram"></a>
+      <a href="https://www.linkedin.com" target="_blank"><img src="{{linkedin}}" width="32" alt="LinkedIn"></a>
+    </div>
+
+    <p style="color:white; font-size:12px; margin-top:20px;">
+      2025 ChatterBox. All rights reserved.
+    </p>
+  </div>
+
 </body>
+
 </html>
+

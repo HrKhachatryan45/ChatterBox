@@ -1,4 +1,4 @@
-import {Bell, MessageSquare, UserPlus, Loader2, Trash2} from "lucide-react";
+import {Bell, MessageSquare, UserPlus, Loader2, Trash2, UserMinus, Shield,Menu} from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.jsx";
@@ -14,37 +14,67 @@ import {useSocketContext} from "../../context/useSocketContext.jsx";
 
  function Notifications() {
 
-   const formatTime = (timestamp) => {
-        const now = new Date();
-        const date = new Date(timestamp);
-        const isToday = now.toDateString() === date.toDateString();
-        const yesterday = new Date();
-        yesterday.setDate(now.getDate() - 1);
-        const isYesterday = date.toDateString() === yesterday.toDateString();
-        const isSameYear = now.getFullYear() === date.getFullYear();
+ const formatTime = (timestamp) => {
+    const now = new Date();
+    const date = new Date(timestamp);
+    const isToday = now.toDateString() === date.toDateString();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const isYesterday = date.toDateString() === yesterday.toDateString();
+    const isSameYear = now.getFullYear() === date.getFullYear();
 
-        if (isToday) {
-            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        } else if (isYesterday) {
-            return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
-            return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else if (isSameYear) {
-            return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else {
-            return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
-        }
-    };
+     const timeOptions =  (authUser.user.settings?.timeFormat === '12' ?? true )  ?  { hour: '2-digit', minute: '2-digit' }: { hour: '2-digit', minute: '2-digit', hour12: false } ;
+    
+    if (isToday) return date.toLocaleTimeString([],timeOptions);
+    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([],timeOptions)}`;
+    if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
+      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([],timeOptions)}`;
+    }
+    if (isSameYear) {
+      return `${formatDate(date,true)},${date.toLocaleTimeString([], timeOptions)}`;
+    }
+    return `${formatDate(date,false)}, ${date.toLocaleTimeString([], timeOptions)}`;
+  };
 
 
-const getNotificationIcon = (type) => {
+  const formatDate = (dateString,short) => {
+  const date = new Date(dateString);
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  console.log(date,86);
+  
+  switch (authUser.user.settings?.dateFormat.toUpperCase()) {
+    case "YYYY-MM-DD":
+      return `${year}-${month}-${day}`;
+    case "DD/MM/YYYY":
+      return `${day}/${month}/${year}`;
+    case "MM/DD/YYYY":
+      return `${month}/${day}/${year}`;
+    case 'DAY-MONTH-YEAR':
+      console.log(date,86);
+      
+       return short ?  date.toLocaleDateString("en-US", {
+        day: "2-digit",
+        month: "long", // full month name (January, February…)
+      }):  date.toLocaleDateString("en-US", {
+        day: "2-digit",
+        month: "long", // full month name (January, February…)
+        year: "numeric",
+      });
+  }
+};
+
+
+const getNotificationIcon = (type,n) => {
   switch (type) {
     case 'message':
       return <MessageSquare className="w-4 h-4 text-blue-500" />;
     case 'user':
-      return <UserPlus className="w-4 h-4 text-green-500" />;
+      return n.message.includes('added') || n.message.includes('unblocked')?<UserPlus className="w-4 h-4 text-green-500" />:<UserMinus className="w-4 h-4 text-destructive" />;
     case 'system':
-      return <Bell className="w-4 h-4 text-purple-500" />;
+      return <Shield className="w-4 h-4 text-purple-500" />;
     default:
       return <Bell className="w-4 h-4 text-muted-foreground" />;
   }
@@ -64,7 +94,19 @@ const getNotificationIcon = (type) => {
 
     },{notRead:[],other:[]})
 
-       setNotifications([...nots.notRead,...nots.other])
+   let merged = nots.notRead;
+
+let sorted = merged.sort(
+  (a, b) => new Date(b.created_at) - new Date(a.created_at) // newest first
+);
+
+let sortedOther = nots.other.sort((
+  (a, b) => new Date(b.created_at) - new Date(a.created_at) // newest first
+
+))
+
+setNotifications([...sorted,...sortedOther]);
+
      }
      getNotifications()
    }, [authUser]);
@@ -108,21 +150,45 @@ const getNotificationIcon = (type) => {
       }
 
       const {onlineUsers} = useSocketContext()
+  const [navSidebarOpen, setNavSidebarOpen] = useState(false);
 
 
 
 
   return (
     <div className="flex h-screen bg-background">
-      <NavigationSidebar />
+       {authUser && <section className={'h-screen relative'}>
+        <div className={`
+        ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        transition-transform duration-300 ease-in-out
+        xl:relative lg:relative md:fixed sm:fixed fixed  z-50 top-0 left-0 h-full  
+      `}>
+        <NavigationSidebar />
+      </div>
+     </section>}
+
+      {authUser && navSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setNavSidebarOpen(false)}
+        />
+      )}
       {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
 
     {onlineUsers && onlineUsers.length > 0 &&   <div className="flex-1 h-screen flex flex-col">
         <div className="py-6  max-w-full mx-auto w-full h-full">
         <div className="flex items-center justify-between mb-6 px-6">
           <div className="flex items-center gap-3">
+            {authUser &&  <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                onClick={() => setNavSidebarOpen(!navSidebarOpen)}
+              >
+                <Menu className="w-5 h-5" />
+              </Button>}
             <Bell className="w-6 h-6 text-primary" />
-            <h1 className="text-2xl font-bold text-foreground">Notifications</h1>
+            <h1 className="xl:text-2xl lg:text-2xl  md:text-2xl sm:text-xl text-md font-bold text-foreground">Notifications</h1>
           </div>
            <section className={'w-fit flex items-center justify-center'}>
              {selectedItems.length > 0 && (
@@ -146,10 +212,11 @@ const getNotificationIcon = (type) => {
                 </Button>
               </div>
             )}
-               {selectedItems.length === 0 && (!isIndividual &&  loadingRead ?<Button>   <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
-                  <span className="hidden ">Marking As Read...</span></Button>:<Button onClick={handleMarkAllRead} variant="outline" size="sm">
-                Mark all as read
-              </Button> )}
+              
+              {selectedItems.length === 0 && (!isIndividual &&  loadingRead ?<Button variant="outline" className="">   <Loader2 className="w-4 h-4 mr-1 md:mr-2 animate-spin" />
+              <span className="hidden ">Marking As Read...</span></Button>:<Button onClick={handleMarkAllRead} variant="outline" size="sm" className="">
+            Mark all  read
+          </Button> )}
            </section>
         </div>
         {selectedItems.length > 0 && (
@@ -174,7 +241,13 @@ const getNotificationIcon = (type) => {
           </div>
         )}
 
-        <ScrollArea className="h-[calc(100vh-120px)] py-3 xl:px-6 lg:px-6 md:px-4 sm:px-3 px-2">
+     {notifications.length === 0 ? (
+              <div className="text-center text-muted-foreground py-12">
+                <Bell className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                <p>No notifications yet</p>
+                
+              </div>
+            ):   <ScrollArea className="h-[calc(100vh-120px)] py-3 xl:px-6 lg:px-6 md:px-4 sm:px-3 px-2">
           <div className="space-y-2">
             {notifications.map((notification) => (
               <div
@@ -186,13 +259,13 @@ const getNotificationIcon = (type) => {
               >
                 <div className="flex items-start xl:gap-3 lg:gap-3 md:gap-3 sm:gap-2 gap-2">
                   <div className="mt-1">
-                    {getNotificationIcon(notification.type)}
+                    {getNotificationIcon(notification.type,notification)}
                   </div>
                   
                   <Avatar className="w-10 h-10">
                     <AvatarImage src={notification?.sender?.profile_pic}></AvatarImage>
                     <AvatarFallback className="text-sm">
-                      {notification.sender.fullname.charAt(0)}
+                      {notification?.sender?.fullname.charAt(0)}
                     </AvatarFallback>
                   </Avatar>
                   
@@ -200,12 +273,12 @@ const getNotificationIcon = (type) => {
                     <div className="flex items-start justify-between ">
                       <div className="flex-1">
                         <p className="text-sm text-foreground">
-                          <span className="font-medium">{notification.sender.fullname}</span>{" "}
+                          <span className="font-medium">{notification?.sender?.fullname}</span>{" "}
                         </p>
-                          <span className="text-muted-foreground text-[14px] truncate">{notification.message}</span>
+                          <span className="text-muted-foreground  break-all text-[14px] ">{notification?.message}</span>
 
                         <p className="text-xs text-muted-foreground mt-1">
-                          {formatTime(notification.created_at)}
+                          {formatTime(notification?.created_at)}
                         </p>
                       </div>
                       
@@ -221,7 +294,7 @@ const getNotificationIcon = (type) => {
               </div>
             ))}
           </div>
-        </ScrollArea>
+        </ScrollArea>}
         </div>
       </div>}
     </div>

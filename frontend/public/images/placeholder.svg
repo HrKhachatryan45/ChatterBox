@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" fill="none">
+  <rect width="1200" height="1200" fill="#EAEAEA" rx="3"/>
+  <g opacity=".5">
+    <circle cx="600" cy="600" r="136" fill="#FAFAFA" stroke="#C9C9C9" strokeWidth="2.418"/>
+    <circle cx="600" cy="600" r="56" fill="#fff" stroke="#C9C9C9" strokeWidth="2.418"/>
+    <g clipPath="url(#clip0)">
+      <path fill="#666" fillRule="evenodd" d="M616 586h-31v16l3.5-3.5h9l.07-.07 8.46-8.46h2.56l7.18 7.18V586Zm-15 14 3.7 3.7 1.28 1.28-2.56 2.56-1.28-1.28-5.

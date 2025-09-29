@@ -65,7 +65,7 @@ function Conversations({setLeftSidebarOpen}) {
   }, [authUser?.user, searchQuery,activeTab]);
 
   return (
-    <div className="xl:w-[340px] lg:w-[340px] md:w-[340px] sm:w-[300px] w-[320px] h-full bg-gradient-to-b from-chat-sidebar to-chat-sidebar-hover border-r border-primary/20 flex flex-col">
+    <div className="xl:w-[340px] lg:w-[340px] md:w-[340px] sm:w-[300px] w-[310px] h-full bg-gradient-to-b from-chat-sidebar to-chat-sidebar-hover border-r border-primary/20 flex flex-col">
       <div className="p-4 border-b border-primary/20">
         <div className="flex items-center gap-3 mb-4">
           <Button

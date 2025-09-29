@@ -1,12 +1,16 @@
 from django.db.models.functions import Lower
+import asyncio
+from django.conf import settings
+from pywebpush import webpush
+import os
 from django.utils import timezone
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 import requests
 from django.http import JsonResponse
 from cloudinary.uploader import upload_large
-from ..utils import convertToNormalObj,toJson,emitSocketMessage
-from ..models import User,Conversation,Message,MessageMedia,Group,Notification,Reaction,Call
+from ..utils import convertToNormalObj,toJson,emitSocketMessage,get_online_users
+from ..models import User,Conversation,Message,MessageMedia,Group,Notification,Reaction,Call,PushSubscription
 import uuid
 import json
 import random
@@ -55,7 +59,6 @@ def getUsersByIds(request):
         return JsonResponse(user_list, safe=False,status=200)
     else:
         return JsonResponse({'error': 'Invalid method'}, status=400)
-
 
 def sendMessage(request):
     if request.method != 'POST':
@@ -181,13 +184,109 @@ def sendMessage(request):
     msg_data['media'] = media_list
 
     if receiver_id:
+        try:
+            receiverObj = User.objects.get(id=receiver_id)
+            senderObj = User.objects.get(id=request.user.id)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'Invalid sender or receiver'}, status=404)
+        if receiverObj.settings.get('pushNotifications',True):
+            
+            notification = Notification.objects.create(
+                message=f'{senderObj.fullname} messaged you',
+                receiver=receiverObj,
+                sender=senderObj,
+                type='message'
+            )
+            recJson = toJson(receiverObj, receiverObj)
+            senJson = toJson(senderObj, senderObj)
+            notificationJson = {
+                'id': str(notification.id),
+                'message': notification.message,
+                'receiver': recJson,
+                'type':notification.type,
+                'is_read':notification.is_read,
+                'sender': senJson,
+                'created_at': notification.created_at.isoformat()
+            }
+
+            emitSocketMessage(receiver_id, 'send.notification', {'notification': notificationJson})
+
+        if receiverObj.settings.get('desktopNotifications',False):
+            users = get_online_users()    
+            print(users,'+',str(receiverObj.id))
+            print(str(receiverObj.id) not in users,'this')
+            if  str(receiverObj.id) not in users:
+                sub = PushSubscription.objects.get(user=receiverObj)
+                payload = {
+                    "data": {  # <- must be nested under 'data' for push event to trigger
+                        "title": f"New message from {senderObj.fullname}",
+                        "body":message.message[:10] or (msg_data['media'][0]['media_type'])  if receiverObj.settings.get('messagePreview',False) else "" ,
+                        "url":os.getenv("FRONT_HOST_URL") + '/conversation/' + str(conversation.id)
+                    }
+                }
+                webpush(
+                    subscription_info={
+                        "endpoint": sub.endpoint,
+                        "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                    },
+                    data=json.dumps(payload),
+                    vapid_private_key=settings.WEBPUSH_PRIVATE_KEY,
+                    vapid_claims={"sub": settings.WEBPUSH_EMAIL},
+                )
+
         emitSocketMessage(receiver_id, 'message.update', msg_data, 'created')
     else:
-        print('fe')
-
-        for member in group.members.all():
+        for member in group.members.exclude(id=request.user.id):
             if str(member.id) == str(request.user.id):
                 continue
+            
+            try:
+                receiverObj = User.objects.get(id=member.id)
+                senderObj = User.objects.get(id=request.user.id)
+            except User.DoesNotExist:
+                return JsonResponse({'error': 'Invalid sender or receiver'}, status=404)
+            if not receiverObj.settings.get('pushNotifications',True):
+                continue
+            notification = Notification.objects.create(
+                message=f'{senderObj.fullname} sent message in {group.name}',
+                receiver=receiverObj,
+                sender=senderObj,
+                type='message'
+            )
+            recJson = toJson(receiverObj, receiverObj)
+            senJson = toJson(senderObj, senderObj)
+            notificationJson = {
+                'id': str(notification.id),
+                'message': notification.message,
+                'receiver': recJson,
+                'type':notification.type,
+                'is_read':notification.is_read,
+                'sender': senJson,
+                'created_at': notification.created_at.isoformat()
+            }
+
+            if receiverObj.settings.get('desktopNotifications',False):
+                users = get_online_users()     
+                if str(receiverObj.id) not in users:
+                    sub = PushSubscription.objects.get(user=receiverObj)
+                    payload = {
+                        "data": {  # <- must be nested under 'data' for push event to trigger
+                            "title": f"New message from '{group.name}' group ",
+                            "body":message.message[:10] or (msg_data['media'][0]['media_type'])  if receiverObj.settings.get('messagePreview',False) else "" ,
+                            "url":os.getenv("FRONT_HOST_URL") + '/group/' + str(group.id)
+                        }
+                    }
+                    webpush(
+                        subscription_info={
+                            "endpoint": sub.endpoint,
+                            "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                        },
+                        data=json.dumps(payload),
+                        vapid_private_key=settings.WEBPUSH_PRIVATE_KEY,
+                        vapid_claims={"sub": settings.WEBPUSH_EMAIL},
+                    )
+
+            emitSocketMessage(member.id, 'send.notification', {'notification': notificationJson})    
             emitSocketMessage(member.id,'message.update',msg_data,'created')
 
     return JsonResponse(msg_data, status=200)
@@ -422,6 +521,7 @@ def toggleReactToMessage(request,messageId,mediaId = None):
     user_id = request.user.id
     user = request.user
     body = json.loads(request.body)
+    is_delete = False
     if request.method == 'POST':
 
        try:
@@ -455,8 +555,10 @@ def toggleReactToMessage(request,messageId,mediaId = None):
                Reaction.objects.create(user_id=user,reaction_type=body['reaction'],media=media)
            else:
                if reaction.reaction_type == body['reaction']:
+                   is_delete = True
                    reaction.delete()
                else:
+                   is_delete = False
                    reaction.reaction_type = body['reaction']
                    reaction.save()
        else:
@@ -465,8 +567,10 @@ def toggleReactToMessage(request,messageId,mediaId = None):
                Reaction.objects.create(user_id=user, reaction_type=body['reaction'], message=message)
            else:
                if reaction.reaction_type == body['reaction']:
+                   is_delete = True
                    reaction.delete()
                else:
+                   is_delete = False
                    reaction.reaction_type = body['reaction']
                    reaction.save()
        sender = toJson(message.sender, message.sender)
@@ -520,6 +624,33 @@ def toggleReactToMessage(request,messageId,mediaId = None):
                recID = message.receiver.id
            else:
                recID = message.sender.id
+
+           try:
+                receiverObj = User.objects.get(id=recID)
+           except User.DoesNotExist:
+                print('user  not found')    
+
+           if receiverObj.settings.get('desktopNotifications',False) and not is_delete:
+                users = get_online_users()     
+                if str(receiverObj.id) not in users:
+                    sub = PushSubscription.objects.get(user=receiverObj)
+                    payload = {
+                        "data": {  # <- must be nested under 'data' for push event to trigger
+                            "title": f"{senderObj.fullname} reacted on your message",
+                            "body":msg_data['message'][:10] or (msg_data['media'][0]['media_type'])  if receiverObj.settings.get('messagePreview',False) else "" ,
+                            "url":os.getenv("FRONT_HOST_URL") + '/conversation/' + str(message.conversationId)
+                        }
+                    }
+                    webpush(
+                        subscription_info={
+                            "endpoint": sub.endpoint,
+                            "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                        },
+                        data=json.dumps(payload),
+                        vapid_private_key=settings.WEBPUSH_PRIVATE_KEY,
+                        vapid_claims={"sub": settings.WEBPUSH_EMAIL},
+                    )
+    
            emitSocketMessage(recID, 'message.update', msg_data, 'updated')
            return JsonResponse({
                'msg_data': msg_data,
@@ -527,12 +658,40 @@ def toggleReactToMessage(request,messageId,mediaId = None):
            }, status=200)
        elif message.groupId:
            for member in group.members.all():
-               if str(member.id) != str(user.id):
-                   emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
-                   return JsonResponse({
-                       'msg_data': msg_data,
-                       'groupId': str(group.id)
-                   }, status=200)
+                if str(member.id) != str(user.id):
+
+                    try:
+                        receiverObj = User.objects.get(id=member.id)
+                    except User.DoesNotExist:
+                        print('user  not found')    
+
+                    if receiverObj.settings.get('desktopNotifications',False) and not is_delete:
+                        users = get_online_users()     
+                        if str(receiverObj.id) not in users:
+                            sub = PushSubscription.objects.get(user=receiverObj)
+                            payload = {
+                                "data": {  # <- must be nested under 'data' for push event to trigger
+                                    "title": f"New reaction from '{group.name}' group",
+                                    "body":msg_data['message'][:10] or (msg_data['media'][0]['media_type'])  if receiverObj.settings.get('messagePreview',False) else "" ,
+                                    "url":os.getenv("FRONT_HOST_URL") + '/group/' + str(message.groupId)
+                                }
+                            }
+                            webpush(
+                                subscription_info={
+                                    "endpoint": sub.endpoint,
+                                    "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                                },
+                                data=json.dumps(payload),
+                                vapid_private_key=settings.WEBPUSH_PRIVATE_KEY,
+                                vapid_claims={"sub": settings.WEBPUSH_EMAIL},
+                            )
+            
+           emitSocketMessage(member.id, 'message.update', msg_data, 'updated')
+           return JsonResponse({
+            'msg_data': msg_data,
+            'groupId': str(group.id)
+           }, status=200)
+          
 
     else:
         return JsonResponse({'error': 'Invalid method'}, status=400)
@@ -541,7 +700,7 @@ def deleteMessage(request,messageId):
     senderId = request.user.id
     if request.method == 'DELETE':
         try:
-            message = Message.objects.get(id=uuid.UUID(messageId))
+            message = Message.objects.get(id=uuid.UUID(str(messageId)))
         except Message.DoesNotExist:
             return JsonResponse({'error': 'Message not found'}, status=404)
         if not message:
@@ -549,21 +708,21 @@ def deleteMessage(request,messageId):
         if message.sender.id != senderId:
             return JsonResponse({'error': 'You can delete only your messages'}, status=400)
 
-        if message.receiver.id:
+        if message.receiver and message.receiver.id:
             try:
-                receiver = User.objects.get(id=uuid.UUID(message.receiver.id))
+                receiver = User.objects.get(id=uuid.UUID(str(message.receiver.id)))
             except User.DoesNotExist:
                 return JsonResponse({'error': 'Receiver not found'}, status=404)
 
         if message.groupId:
             try:
-                group = Group.objects.get(id=uuid.UUID(message.groupId))
+                group = Group.objects.get(id=uuid.UUID(str(message.groupId)))
             except Group.DoesNotExist:
                 return JsonResponse({'error': 'Group not found'}, status=404)
-        media = MessageMedia.objects.filter(messageId=uuid.UUID(message.id))
+        media = MessageMedia.objects.filter(messageId=uuid.UUID(str(message.id)))
 
         if not media or len(media) == 0:
-            if message.receiver.id:
+            if message.receiver and message.receiver.id:
                 emitSocketMessage(message.receiver.id, 'message.update', {'messageId':messageId,'receiverId':str(receiver.id)}, 'deleted')
                 message.delete()
                 return JsonResponse({
@@ -605,7 +764,7 @@ def deleteMessage(request,messageId):
         }
 
 
-        media_items = MessageMedia.objects.filter(messageId=uuid.UUID(message.id))
+        media_items = MessageMedia.objects.filter(messageId=uuid.UUID(str(message.id)))
         media_list = [{
             'id': str(m.id),
             'media_name': m.media_name,
@@ -1840,8 +1999,6 @@ def editGroup(request,groupId):
             group.image = None
 
         if wallpaper:
-            print(wallpaper,884887878)
-            print(wallpaper.size / 1024 / 1024, 'feig')
             uploaded = upload_large(wallpaper,resource_type='auto')
             if (wallpaper.size / 1024 / 1024 ) > 10:
                 return JsonResponse({'error': 'Wallpaper must be less than 10 MB'}, status=400)
@@ -1850,7 +2007,6 @@ def editGroup(request,groupId):
 
         if image:
             uploaded = upload_large(image,resource_type='auto')
-            print(uploaded,7487)
             if (image.size / 1024 / 1024 ) > 5:
                 return JsonResponse({'error': 'Image must be less than 5 MB'}, status=400)
             group.image = uploaded['secure_url']
@@ -2214,7 +2370,8 @@ def blockUser(request,userId):
         notification = Notification.objects.create(
             message=f'{user.fullname} blocked you',
             receiver=receiverObj,
-            sender=senderObj
+            sender=senderObj,
+            type='user'
         )
         recJson = toJson(receiverObj, receiverObj)
         senJson = toJson(senderObj, senderObj)
@@ -2222,9 +2379,12 @@ def blockUser(request,userId):
             'id': str(notification.id),
             'message': notification.message,
             'receiver': recJson,
+            'type':notification.type,
+            'is_read':notification.is_read,
             'sender': senJson,
             'created_at': notification.created_at.isoformat()
         }
+
         emitSocketMessage(userId, 'send.notification', {'notification': notificationJson})
         updatedUserToBlock = toJson(userToBlock,userToBlock)
         emitSocketMessage(userId,'user.updated.basic',updatedUserToBlock)
@@ -2286,7 +2446,8 @@ def unBlockUser(request,userId):
         notification = Notification.objects.create(
             message=f'{user.fullname} unblocked you',
             receiver=receiverObj,
-            sender=senderObj
+            sender=senderObj,
+            type='user'
         )
         recJson = toJson(receiverObj, receiverObj)
         senJson = toJson(senderObj, senderObj)
@@ -2294,6 +2455,8 @@ def unBlockUser(request,userId):
             'id': str(notification.id),
             'message': notification.message,
             'receiver': recJson,
+            'type':notification.type,
+            'is_read':notification.is_read,
             'sender': senJson,
             'created_at': notification.created_at.isoformat()
         }
@@ -2889,6 +3052,7 @@ def addFriend(request,userId):
                 message=f'{user.fullname} added you as friend',
                 receiver=receiverObj,
                 sender=senderObj,
+                type='user'
             )
             recJson = toJson(receiverObj, receiverObj)
             senJson = toJson(senderObj, senderObj)
@@ -2896,6 +3060,8 @@ def addFriend(request,userId):
                 'id': str(notification.id),
                 'message': notification.message,
                 'receiver': recJson,
+                'type':notification.type,
+                'is_read':notification.is_read,
                 'sender': senJson,
                 'created_at': notification.created_at.isoformat()
             }
@@ -2912,6 +3078,7 @@ def addFriend(request,userId):
             message=f'{user.fullname} added you as friend',
             receiver=receiverObj,
             sender=senderObj,
+            type='user'
         )
         recJson = toJson(receiverObj, receiverObj)
         senJson = toJson(senderObj, senderObj)
@@ -2919,6 +3086,8 @@ def addFriend(request,userId):
             'id': str(notification.id),
             'message': notification.message,
             'receiver': recJson,
+            'type':notification.type,
+            'is_read':notification.is_read,
             'sender': senJson,
             'created_at': notification.created_at.isoformat()
         }
@@ -2953,7 +3122,8 @@ def removeFriend(request,userId):
         notification = Notification.objects.create(
             message=f'{user.fullname} removed you from  friends',
             receiver=receiverObj,
-            sender=senderObj
+            sender=senderObj,
+            type='user'
         )
         recJson = toJson(receiverObj, receiverObj)
         senJson = toJson(senderObj, senderObj)
@@ -2961,6 +3131,8 @@ def removeFriend(request,userId):
             'id': str(notification.id),
             'message': notification.message,
             'receiver': recJson,
+            'type':notification.type,
+            'is_read':notification.is_read,
             'sender': senJson,
             'created_at': notification.created_at.isoformat()
         }
@@ -3063,3 +3235,195 @@ def getUsersBySearch(request,searchQuery):
         return JsonResponse(usersJson, safe=False,status=200)
     else:
         return JsonResponse({'error': 'Invalid method'}, status=400)
+
+from datetime import datetime
+def normalize_field(field_name, value):
+    if value in ['', 'N/A', None]:
+        return None
+    
+    if field_name == 'date_of_birth':
+        try:
+            return datetime.strptime(value, "%Y-%m-%d").date()
+        except (ValueError, TypeError):
+            return None
+    
+    if field_name == 'mobile':
+        # Strip spaces and dashes so formats match
+        return ''.join(ch for ch in value if ch.isdigit() or ch == '+')
+    
+    return value
+
+def updateUserInfo(request):
+    if request.method == 'POST':
+        try:
+            user = User.objects.get(id=request.user.id)
+        except User.DoesNotExist:
+            print('user not found')
+        everyone_ids = request.POST.getlist('everyone_ids')
+        fullname = request.POST.get('fullname')
+        date_of_birth = request.POST.get('date_of_birth')
+        profession = request.POST.get('profession')
+        gender = request.POST.get('gender')
+        mobile = request.POST.get('mobile')
+        profile_pic = request.FILES.get('profile_pic')
+        profile_pic_del = request.POST.get('profile_pic')
+        if profile_pic_del == 'delete': 
+            user.profile_pic = None
+
+        
+        if profile_pic:
+            uploaded = upload_large(profile_pic,resource_type='auto')
+            user.profile_pic = uploaded['secure_url']
+        fullname = normalize_field('fullname', fullname)
+        date_of_birth = normalize_field('date_of_birth', date_of_birth)
+        profession = normalize_field('profession', profession)
+        gender = normalize_field('gender', gender)
+        mobile = normalize_field('mobile', mobile)
+        fields_to_update = {
+            "fullname": fullname,
+            "date_of_birth": date_of_birth,
+            "profession": profession,
+            "gender": gender,
+            "mobile": mobile,
+        }
+
+        changed = False
+        for field, value in fields_to_update.items():
+            if value is not None and getattr(user, field) != value:
+                setattr(user, field, value)
+                changed = True
+
+        if not changed and not profile_pic and profile_pic_del != 'delete':
+            return JsonResponse({'error': 'Nothing to update'})
+
+        if (fullname != '' and fullname != 'N/A') and fullname :
+            user.fullname = fullname
+
+        if (date_of_birth != '' and date_of_birth != 'N/A') and date_of_birth :
+            user.date_of_birth = date_of_birth
+
+        if (profession != '' and profession != 'N/A') and profession :
+            user.profession = profession
+
+        if (gender != '' and gender != 'N/A') and gender :
+            user.gender = gender
+
+        if (mobile != '' and mobile != 'N/A') and mobile :
+            user.mobile = mobile
+
+        user.save()
+
+        try:
+            receiverObj = User.objects.get(id=request.user.id)
+            senderObj = User.objects.get(email=os.getenv('SYSTEM_EMAIL'))
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'Invalid sender or receiver'}, status=404)
+
+        notification = Notification.objects.create(
+            message=f'Profile info updated',
+            receiver=receiverObj,
+            sender=senderObj,
+            type='system'
+        )
+        recJson = toJson(receiverObj, receiverObj)
+        senJson = toJson(senderObj, senderObj)
+        notificationJson = {
+            'id': str(notification.id),
+            'message': notification.message,
+            'receiver': recJson,
+            'type':notification.type,
+            'is_read':notification.is_read,
+            'sender': senJson,
+            'created_at': notification.created_at.isoformat()
+        }
+
+        emitSocketMessage(request.user.id, 'send.notification', {'notification': notificationJson})
+
+        updatedUser = toJson(user,user)
+
+        for id in everyone_ids:
+            if str(id) == str(request.user.id):
+                continue
+
+            emitSocketMessage(id,'user.update',updatedUser,'isOther')
+
+
+        return JsonResponse(updatedUser,safe=False,status=200)
+
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+def updateSetting(request):
+    if request.method == 'POST':
+        body = json.loads(request.body)
+        try:
+            userDB = User.objects.get(id=request.user.id)
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'User not found'}, status=404)
+        everyone_ids = body.get('everyone_ids',[])
+        settings = body.get('settings',{})
+
+        userDB.settings = settings
+        userDB.save()
+
+        updatedUser = toJson(userDB,userDB)
+
+        try:
+            receiverObj = User.objects.get(id=request.user.id)
+            senderObj = User.objects.get(email=os.getenv('SYSTEM_EMAIL'))
+        except User.DoesNotExist:
+            return JsonResponse({'error': 'Invalid sender or receiver'}, status=404)
+
+
+        notification = Notification.objects.create(
+            message=f'Settings Updated',
+            receiver=receiverObj,
+            sender=senderObj,
+            type='system'
+        )
+        recJson = toJson(receiverObj, receiverObj)
+        senJson = toJson(senderObj, senderObj)
+        notificationJson = {
+            'id': str(notification.id),
+            'message': notification.message,
+            'receiver': recJson,
+            'type':notification.type,
+            'is_read':notification.is_read,
+            'sender': senJson,
+            'created_at': notification.created_at.isoformat()
+        }
+
+        emitSocketMessage(request.user.id, 'send.notification', {'notification': notificationJson})
+
+        for id in everyone_ids:
+            if str(id) == str(request.user.id):
+                continue
+            emitSocketMessage(id,'user.update',updatedUser,'isOther')
+
+
+
+        return JsonResponse({'settings': userDB.settings}, status=200)
+    else:
+        return JsonResponse({'error': 'Invalid method'}, status=400)
+
+
+def save_subscription(request):
+    if request.method == "POST":
+        data = json.loads(request.body)
+        action = data['action']
+        sub = data
+        print(sub)
+        if action == 'add':
+            PushSubscription.objects.update_or_create(
+                user=request.user,
+                endpoint=sub["endpoint"],
+                defaults={
+                    "p256dh": sub["keys"]["p256dh"],
+                    "auth": sub["keys"]["auth"],
+                },
+            )
+            return JsonResponse({"status": "saved"})
+        else:
+            PushSubscription.objects.get(user=request.user).delete()
+            return JsonResponse({'status':'unsaved'})
+

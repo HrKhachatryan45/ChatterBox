@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, forwardRef } from 'react';
 import { Avatar, AvatarImage, AvatarFallback } from "../ui/avatar.jsx";
+import { useCallback } from 'react';
 import { useAuthContext } from "../../context/useAuthContext.jsx";
 import VoicemailPlayer from "react-voicemail-player";
 import {
@@ -31,9 +32,11 @@ import useDeleteMedia from "../../hooks/USER/MESSAGE/useDeleteMedia.jsx";
 import usePinMessage from "../../hooks/USER/MESSAGE/usePinMessage.jsx";
 import useUnPinMessage from "../../hooks/USER/MESSAGE/useUnpinMessage.jsx";
 import MediaCarousel from "../util-components/MediaCarousel.jsx";
+import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
 import useToggleReactToMessage from "../../hooks/USER/MESSAGE/useToggleReactToMessage.jsx";
 import ShareMessage from "../util-components/ShareMessage.jsx";
 import {Checkbox} from "../ui/checkbox.jsx";
+import { useNavigate } from 'react-router-dom';
 
 const document_names = {
   pdf: 'PDF', doc: 'Word', docx: 'Word',
@@ -53,7 +56,7 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
   const [fileSizes, setFileSizes] = useState({});
   const { markAsRead } = useMarkMessageAsRead();
   const localRef = useRef();
-
+  const navigate = useNavigate()
   const [mediaDropdownOpen, setMediaDropdownOpen] = useState({});
   const [messageDropdownOpen, setMessageDropdownOpen] = useState(false);
 
@@ -149,13 +152,15 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
     const isYesterday = date.toDateString() === yesterday.toDateString();
     const isSameYear = now.getFullYear() === date.getFullYear();
 
-    if (isToday) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+     const timeOptions =  (authUser.user.settings?.timeFormat === '12' ?? true )  ?  { hour: '2-digit', minute: '2-digit' }: { hour: '2-digit', minute: '2-digit', hour12: false } ;
+    
+    if (isToday) return date.toLocaleTimeString([],timeOptions);
+    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([],timeOptions)}`;
     if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
-      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([],timeOptions)}`;
     }
     if (isSameYear) {
-      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], timeOptions)}`;
     }
     return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
   };
@@ -213,7 +218,7 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
               .filter(media => !media.is_read)
               .map(media => markAsRead(message.id, media.id))
             );
-          } else if (!message.is_read) {
+          } else if (!message.is_read && (authUser.user.settings?.readReceipts ?? true)) {
             await markAsRead(message.id);
           }
         };
@@ -322,6 +327,59 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
       })
   }
   
+  const handleDownload = async (url, filename) => {
+  try {
+    const res = await fetch(url);
+    const blob = await res.blob();
+    const link = document.createElement("a");
+    link.href = window.URL.createObjectURL(blob);
+    link.download = filename || "file";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  } catch (err) {
+    console.error("Download failed:", err);
+  }
+};
+
+
+  
+  const everyone_ids = useCallback(() => {
+    if (!authUser?.user) return [];
+  
+    return [
+      ...(authUser.user.friends || []),
+      ...(authUser.user.conversations
+        ?.map(c =>
+          c.participants?.filter(ptc => ptc?.id !== authUser.user.id)
+        )
+        .flat() || []),
+      ...(authUser.user.groups
+        ?.map(g =>
+          g.members?.filter(mem => mem?.id !== authUser.user.id)
+        )
+        .flat() || []),
+    ]
+      .map(u => u.id)                      // extract ids
+      .filter(Boolean)                     // remove null/undefined
+      .filter((v, i, arr) => arr.indexOf(v) === i); // deduplicate
+  }, [authUser?.user]);
+  
+
+    const getShowingStatus = (user) => {
+      const contacts = everyone_ids()
+      if(!user?.settings?.profilePhotoVisibility){
+        return true
+      }
+      switch(user?.settings?.profilePhotoVisibility){
+          case 'everyone':
+              return true
+          case 'contacts':
+            return contacts.includes(user.id) 
+          case 'nobody':
+            return false
+      } 
+     }
   
   return (
    <TooltipProvider>
@@ -332,8 +390,8 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
     >
       <div className={`flex items-end gap-2 w-full  ${isFromMe ? 'flex-row-reverse' : 'flex-row'}`}>
         {!isFromMe && (
-          <Avatar className="w-8 h-8">
-            <AvatarImage src={message.sender?.profile_pic} alt="Profile" />
+          <Avatar onClick={() => navigate('/profile/'+message.sender?.id)} className="w-8 h-8 cursor-pointer ">
+            <AvatarImage src={getShowingStatus(message.sender)?message.sender?.profile_pic:null} alt="Profile" />
             <AvatarFallback className="bg-accent text-accent-foreground text-xs">
               {message.sender?.fullname?.[0] || 'U'}
             </AvatarFallback>
@@ -365,12 +423,13 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
                     className="w-52 bg-background/95 backdrop-blur-sm border shadow-lg rounded-xl p-1"
                     sideOffset={8}
                 >
-                        <DropdownMenuItem
-                            className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors"
-                        >
-                            <Download className="mr-3 h-4 w-4 text-accent" />
-                            <span className="font-medium">Download</span>
-                        </DropdownMenuItem>
+                 <DropdownMenuItem
+                    className="cursor-pointer hover:bg-accent/10 focus:bg-accent/10 rounded-lg mx-1 my-0.5 transition-colors"
+                    onClick={() => handleDownloadMedia(media.media_file,media.media_name)}
+                  >
+                    <Download className="mr-3 h-4 w-4 text-accent" />
+                    <span className="font-medium">Download</span>
+                  </DropdownMenuItem>
 
                     <DropdownMenuItem
                         className="cursor-pointer hover:bg-blue-500/10 focus:bg-blue-500/10 rounded-lg mx-1 my-0.5 transition-colors"
@@ -419,10 +478,10 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
                             ev.stopPropagation()
                             handleDeleteMedia(media.id)
                         }}
-                        className="cursor-pointer hover:bg-destructive/10 focus:bg-destructive/10  focus:text-destructive rounded-lg mx-1 my-0.5 transition-colors"
+                        className="cursor-pointer hover:bg-destructive/10 focus:bg-destructive/10   rounded-lg mx-1 my-0.5 transition-colors"
                     >
                         <Trash2 className="mr-3 h-4 w-4 text-destructive" />
-                        <span className="font-medium text-black">Delete</span>
+                        <span className="font-medium ">Delete</span>
                     </DropdownMenuItem>}
                     <DropdownMenuSeparator className="mx-2 my-2 border-t-2 border-gray-200" />
                      <DropdownMenuItem
@@ -485,15 +544,28 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
                 onContextMenu={(ev) => handleOpenMediaDropDown(ev, media.id)}
                 onTouchStart={(ev) => handleOpenMediaDropDownTouch(ev, media.id)}  onClick={!['file','audio'].includes(media.media_type) ? (() => openCarousel(media.id)):null} className={`medFile rounded-2xl overflow-hidden  ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-foreground rounded-bl-md'}`}>
                 {media.media_type === 'photo' && (
+                  // <img
+                  //   src={media.media_file}
+                  //   alt="Shared content"
+                  //   className="max-w-[250px] max-h-[250px] object-cover"
+                  //   loading="lazy"
+                  // />
                   <img
                     src={media.media_file}
                     alt="Shared content"
-                    className="max-w-[250px] max-h-[250px] object-cover"
+                    className="w-full h-auto max-w-full sm:max-w-[250px] md:max-w-[300px] lg:max-w-[400px] rounded-lg object-cover"
                     loading="lazy"
                   />
                 )}
                 {media.media_type === 'video' && (
-                  <video controls className="max-w-[250px] max-h-[250px]" preload="metadata">
+                  // <video controls className="max-w-[250px] max-h-[250px]" preload="metadata">
+                  //   <source src={media.media_file} type="video/mp4" />
+                  // </video>
+                     <video
+                    controls
+                    preload="metadata"
+                    className="w-full h-auto max-w-full sm:max-w-[250px] md:max-w-[300px] lg:max-w-[400px] rounded-lg"
+                  >
                     <source src={media.media_file} type="video/mp4" />
                   </video>
                 )}
@@ -523,9 +595,8 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
                       </div>
                     </div>
                     <a
-                      href={media.media_file}
-                      download
-                      className="flex items-center justify-center gap-2 w-full py-2 px-4 rounded-lg bg-primary/10 hover:bg-primary/20 transition-colors text-sm font-medium"
+                      onClick={() => handleDownload(media.media_file,media.media_name)}
+                      className="flex cursor-pointer items-center justify-center gap-2 w-full py-2 px-4 rounded-lg bg-primary/10 hover:bg-primary/20 transition-colors text-sm font-medium"
                     >
                       <Download className="w-4 h-4" />
                       Download
@@ -676,7 +747,7 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
                                                 className="cursor-pointer hover:bg-destructive/10 focus:bg-destructive/10 focus:text-destructive rounded-lg mx-1 my-0.5 transition-colors"
                                             >
                                                     <Trash2 className="mr-3 h-4 w-4 text-destructive" />
-                                                    <span className="font-medium text-black">Delete</span>
+                                                    <span className="font-medium ">Delete</span>
                                             </DropdownMenuItem>}
                                             <DropdownMenuSeparator className="mx-2 my-2 border-t-2 border-gray-200" />
                                                  <DropdownMenuItem
@@ -729,7 +800,7 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
                                     </DropdownMenu>
                               <div  style={{ touchAction: isMobile() ? 'none' : 'auto' }}
                             onContextMenu={handleOpenMessageDropDown}
-                            onTouchStart={handleOpenMessageDropDownTouch} className={`px-4 py-2 w-fit relative rounded-2xl ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-foreground rounded-bl-md'}`}>
+                            onTouchStart={handleOpenMessageDropDownTouch} className={`px-4 py-2 w-fit relative rounded-2xl ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received !text-[#020817] rounded-bl-md'}`}>
                                 {renderMessageWithLinks(message.message)}
                                 {message.reactions && message.reactions.length > 0 && (
                                   <div className={`absolute ${isFromMe?'right-2':'left-2'}  bottom-[-20px] flex flex-wrap gap-1 mt-2 ${isFromMe ? 'justify-end' : 'justify-start'}`}>
@@ -793,26 +864,25 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
 
       <div className={`flex items-center gap-2 mt-1 ${isFromMe ? 'flex-row-reverse' : 'flex-row'}`}>
              {isFromMe && (
-                <Tooltip>
-                                    <TooltipTrigger asChild>
-                                        <div className="flex items-center">
-                                            {(message.message && message.is_read) || (message.media.length > 0 &&  message.media.every((item) => item.is_read)) ? (
-                                                <CheckCheck className="h-3 w-3 text-primary" />
-                                            ) : (
-                                                <Check className="h-3 w-3 text-muted-foreground" />
-                                            )}
-                                        </div>
-                                    </TooltipTrigger>
-                                    <TooltipContent side="top">
-                                        <div className="flex items-center gap-2">
-                                            <Clock className="h-3 w-3" />
-                                            {message.is_read ?
-                                                `Read ${formatTimeAgo(message.is_read || message.created_at)}` :
-                                                `Sent ${formatTimeAgo(message.created_at)}`
-                                            }
-                                        </div>
-                                    </TooltipContent>
-                                </Tooltip>
+                                
+              <Popover>
+                <PopoverTrigger asChild>
+                  <div className="flex items-center cursor-pointer">
+                    {(message.message && message.is_read) ||
+                    (message.media.length > 0 && message.media.every((item) => item.is_read)) ? (
+                      <CheckCheck className="h-3 w-3 text-primary" />
+                    ) : (
+                      <Check className="h-3 w-3 text-muted-foreground" />
+                    )}
+                  </div>
+                </PopoverTrigger>
+                <PopoverContent  align={"end"}  side="top" className="flex items-center gap-2 w-fit px-2 py-2 text-sm">
+                  <Clock className="h-3 w-3" />
+                  {message.is_read
+                    ? `Read ${formatTimeAgo(message.is_read || message.created_at)}`
+                    : `Sent ${formatTimeAgo(message.created_at)}`}
+                </PopoverContent>
+              </Popover>
                 )}
           <span className={`text-xs text-muted-foreground mt-1 ${isFromMe ? 'text-right' : 'text-left'}`}>
             {formatTime(message.created_at)}

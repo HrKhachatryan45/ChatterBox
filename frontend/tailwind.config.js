@@ -14,6 +14,9 @@ export default {
 			}
 		},
 		extend: {
+			 fontSize: {
+				base: "var(--font-size-base)", // now text-base = variable
+			},
 			colors: {
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',

@@ -12,7 +12,7 @@ class User(models.Model):
     email = models.CharField(max_length=50, null=True)
     password = models.CharField(max_length=100,null=True)
     profession = models.CharField(max_length=50,null=True,default='')
-    mobile = models.CharField(max_length=15,null=True,default='')
+    mobile = models.CharField(max_length=30,null=True,default='')
     gender = models.CharField(max_length=11,null=True,default='')
     date_of_birth = models.DateField(null=True,default=date(2000, 1, 1))
     profile_pic = models.ImageField(max_length=150,null=True,upload_to='profilePics/',storage=MediaCloudinaryStorage(),default=os.getenv('USER_DEFAULT_IMAGE'))
@@ -21,6 +21,11 @@ class User(models.Model):
     blocked_users = models.ManyToManyField('self',symmetrical=False,blank=True,related_name='blocked_by_users')
     last_login = models.DateTimeField(blank=True, null=True)
     friends = models.ManyToManyField('self',symmetrical=False,blank=True,related_name='friends_by')
+    settings = models.JSONField(default=dict, blank=True)
+    otp_secret = models.CharField(max_length=100, null=True, blank=True)
+    qr_code_uri = models.CharField(max_length=500, null=True, blank=True)
+    devices = models.JSONField(default=list)
+    is_2fa_enabled = models.BooleanField(default=False)
 
     def get_email_field_name(self):
         return 'email'
@@ -87,7 +92,7 @@ class Group(models.Model):
 
 class Notification(models.Model):
     id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
-    message = models.CharField(max_length=100,null=False)
+    message = models.CharField(max_length=150,null=False)
     is_read = models.BooleanField(default=False,null=False)
     type = models.CharField(max_length=50,null=False)
     receiver = models.ForeignKey(User,on_delete=models.CASCADE,related_name='notificationReceiver')
@@ -103,3 +108,11 @@ class Call(models.Model):
     conversationId = models.CharField(max_length=100,null=False)
     groupId = models.CharField(max_length=100,null=False)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PushSubscription(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    endpoint = models.TextField()
+    p256dh = models.TextField()
+    auth = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)    

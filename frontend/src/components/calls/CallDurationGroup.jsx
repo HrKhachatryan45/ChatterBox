@@ -66,6 +66,7 @@ function CallDurationGroup({ callType }) {
         };
     }, [socket]);
 
+
     // Timer logic
     useEffect(() => {
         // Clear any existing interval
@@ -78,17 +79,18 @@ function CallDurationGroup({ callType }) {
             durationIntervalRef.current = setInterval(() => {
                 const elapsed = Date.now() - callStartTimeRef.current;
                 setDuration(formatDuration(elapsed));
+            localStorage.setItem('callDGroup', formatDuration(elapsed));
+
             }, 1000);
         } else {
             // Save duration when call ends
-            sessionStorage.setItem('callDGroup', duration);
         }
 
         return () => {
             // Cleanup on unmount
             if (durationIntervalRef.current) {
                 clearInterval(durationIntervalRef.current);
-                sessionStorage.setItem('callDGroup', duration);
+                // localStorage.setItem('callDGroup', duration);
             }
         };
     }, [callType, hasActiveCall]);

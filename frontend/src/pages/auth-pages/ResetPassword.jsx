@@ -5,28 +5,35 @@ import useResetPassword from '@/hooks/AUTH/useResetPassword'
 import {AlertMessage} from "@/components/ui/alert-message.jsx";
 import {Button} from "@/components/ui/button.jsx";
 import {Link, useNavigate, useParams} from "react-router-dom";
-
+import {Loader2} from "lucide-react"
 const ResetPassword = () => {
     const navigate = useNavigate();
-    const { uid64, token } = useParams();
-
+    const { uid64, token,is_2fa_enabled:x } = useParams();
+    let is_2fa_enabled = x.toLowerCase() == 'true' ? true : false 
+    const [changeStep,setChangeStep] = useState(1)
     const [resetForm, setResetForm] = useState({
         new_password: "",
         new_password_confirm: ""
     });
 
-    const { resetPassword, error, success, loading } = useResetPassword();
+
+    const { resetPassword, error, success, loading ,setError} = useResetPassword();
 
     const handleResetPassword = async (ev) => {
         ev.preventDefault();
-        await resetPassword(resetForm, uid64, token);
+        await resetPassword(resetForm, uid64, token,code.join(''));
     };
 
     useEffect(() => {
             if (success) {
                 setTimeout(() => navigate('/login'), 3000);
             }
-    }, [success]);
+            if(error){
+                setTimeout(() => {
+                    setError(null)
+                },3000)
+            }
+    }, [success,error]);
 
     const handleInputChange = (field, value) => {
         setResetForm(prev => ({
@@ -34,15 +41,69 @@ const ResetPassword = () => {
             [field]: value
         }));
     };
+    const [code, setCode] = useState(["", "", "", "", "", ""]);
+    
+
+
+    
+  const handleOtpChange = (index, value) => {
+    if (value.length <= 1) {
+      const newCode = [...code];
+      newCode[index] = value;
+      setCode(newCode);
+  
+      // If typed something, go forward
+      if (value && index < code.length - 1) {
+        const nextInput = document.getElementById(`otp-${index + 1}`);
+        nextInput?.focus();
+      }
+    }
+  };
+  
+  const handleOtpKeyDown = (index, e) => {
+    if (e.key === "Backspace" && !code[index]) {
+      if (index > 0) {
+        const prevInput = document.getElementById(`otp-${index - 1}`);
+        prevInput?.focus();
+  
+        // Clear previous value too
+        const newCode = [...code];
+        newCode[index - 1] = "";
+        setCode(newCode);
+      }
+    }
+  };
+  
+  const handleOtpPaste = (e) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData("text").trim();
+    if (!pasted) return;
+  
+    const digits = pasted.split("").slice(0, code.length); // take only up to code length
+    const newCode = [...code];
+    digits.forEach((digit, i) => {
+      newCode[i] = digit;
+      const input = document.getElementById(`otp-${i}`);
+      if (input) input.value = digit;
+    });
+  
+    setCode(newCode);
+  
+    // focus last filled input
+    const nextIndex = digits.length < code.length ? digits.length : code.length - 1;
+    const nextInput = document.getElementById(`otp-${nextIndex}`);
+    nextInput?.focus();
+  };
+
+  
 
     return (
         <div className="min-h-screen bg-gradient-to-br from-primary/20 via-background to-secondary/20 flex">
             {/* Left Side - Branding (Hidden on mobile) */}
             <div className="hidden lg:flex flex-1 items-center justify-center p-12">
                 <div className="max-w-lg text-center">
-                    <div className="inline-flex items-center justify-center w-24 h-24 bg-primary rounded-3xl mb-8">
-                        <MessageCircle className="w-12 h-12 text-primary-foreground"/>
-                    </div>
+                    <img src={'/images/icon.svg'} className={'w-16 h-16 inline-flex items-center justify-center mb-4'}/>
+
                     <h1 className="text-4xl font-bold text-foreground mb-4">ChatterBox</h1>
                     <p className="text-xl text-muted-foreground mb-8">Connect, Chat, Collaborate</p>
                     <div className="space-y-4 text-muted-foreground">
@@ -67,8 +128,8 @@ const ResetPassword = () => {
                                 Enter your new password below
                             </p>
                         </div>
-
-                        <form onSubmit={handleResetPassword} className="space-y-6">
+                        {changeStep == 1 && 
+                        <div  className="space-y-6">
                             <div className="space-y-4">
                                 <Input
                                     placeholder="New Password"
@@ -81,31 +142,48 @@ const ResetPassword = () => {
                                     value={resetForm.new_password_confirm}
                                     onChange={(e) => handleInputChange('new_password_confirm', e.target.value)}
                                 />
+
+
+                                {error && !is_2fa_enabled && (
+                                    <AlertMessage
+                                    className="mb-3 "
+                                    variant="error"
+                                    size="lg"
+                                    message={error}
+                                    />
+                                )}
+                
+                                {success && !is_2fa_enabled && (
+                                    <AlertMessage
+                                    className="mb-3 "
+                                    variant="success"
+                                    size="lg"
+                                    message={success}
+                                    />
+                                )}
                             </div>
 
-                            {error && (
-                                <AlertMessage
-                                    variant="error"
-                                    message={error}
-                                    className="animate-in slide-in-from-top-2 duration-300"
-                                />
-                            )}
 
-                            {success && (
-                                <AlertMessage
-                                    variant="success"
-                                    message={success}
-                                    className="animate-in slide-in-from-top-2 duration-300"
-                                />
-                            )}
-
-                            <Button
+                            {is_2fa_enabled ? <Button
                                 type="submit"
                                 className="w-full"
-                                disabled={loading || !resetForm.new_password || !resetForm.new_password_confirm}
+                                onClick={() => setChangeStep(2)}
+                                disabled={ !resetForm.new_password || !resetForm.new_password_confirm}
                             >
-                                {loading ? "Resetting Password..." : "Reset Password"}
-                            </Button>
+                                Next
+                            </Button>   :
+
+                             <Button
+                                onClick={handleResetPassword}
+                                disabled={loading}
+                                className="!w-full sm:w-auto"
+                            >
+                            {loading ? (
+                                <Loader2 className="animate-spin mr-2 h-4 w-4" />
+                            ) : (
+                                "Reset Password"
+                            )}
+                            </Button>}
 
                             <div className="text-center">
                                 <Link
@@ -115,7 +193,69 @@ const ResetPassword = () => {
                                     Back to Sign In
                                 </Link>
                             </div>
-                        </form>
+                        </div>}
+                        {changeStep == 2 && (
+                            <form className="space-y-6 text-center">
+                            <p className="text-muted-foreground">
+                                Enter the <span className="font-medium">6-digit code</span> from your Authenticator app
+                            </p>
+                
+                            <div className="flex gap-2 justify-between">
+                                {code?.map((digit, index) => (
+                                <input
+                                    key={index}
+                                    id={`otp-${index}`}
+                                    type="text"
+                                    value={digit}
+                                    onPaste={index === 0 ? handleOtpPaste : undefined} 
+                                    onChange={(e) => handleOtpChange(index, e.target.value)}
+                                    onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                                    className="w-[50px] h-[50px] bg-background border border-foreground rounded-md text-center text-foreground font-bold"
+                                    maxLength={1}
+                                />
+                                ))}
+                            </div>
+                
+                                {error && (
+                                    <AlertMessage
+                                    className="mb-3 "
+                                    variant="error"
+                                    size="lg"
+                                    message={error}
+                                    />
+                                )}
+                
+                                {success && (
+                                    <AlertMessage
+                                    className="mb-3 "
+                                    variant="success"
+                                    size="lg"
+                                    message={success}
+                                    />
+                                )}
+
+                            <div className="flex justify-end gap-3">
+                                <Button
+                                variant="secondary"
+                                onClick={() => setChangeStep(1)}
+                                className="w-full sm:w-auto"
+                                >
+                                Back
+                                </Button>
+                                <Button
+                                onClick={handleResetPassword}
+                                disabled={loading}
+                                className="w-full sm:w-auto"
+                                >
+                                {loading ? (
+                                    <Loader2 className="animate-spin mr-2 h-4 w-4" />
+                                ) : (
+                                    "Reset Password"
+                                )}
+                                </Button>
+                            </div>
+                            </form>
+                            )}
                     </div>
                 </div>
             </div>

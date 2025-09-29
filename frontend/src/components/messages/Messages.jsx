@@ -10,13 +10,14 @@ import ShareMessage from "../util-components/ShareMessage.jsx";
 import useDeleteMessages from "../../hooks/USER/MESSAGE/useDeleteMessages.jsx";
 import CallMessage from "./CallMessage.jsx";
 
-function Messages({ messages }) {
+function Messages({ messages , registerScrollHandler ,parentContainerRef }) {
   const location = useLocation()
   const { authUser } = useAuthContext();
   const messagesEndRef = useRef(null);
   const messageRefs = useRef({});
   const containerRef = useRef();
   // const [isThereCurrent,setIsThereCurrent] = useState(false)
+  const {groupId,convId} = location.pathname.includes('group')?{groupId:location.pathname.split('/').at(-1),convId:null}:{groupId:null,convId:location.pathname.split('/').at(-1)}
   const [hasInitialized, setHasInitialized] = useState(false);
   const isGroup = location.pathname.includes('group')
   const media = authUser.user[isGroup?'group_messages':'conv_messages'].map((convM) =>{
@@ -30,6 +31,8 @@ function Messages({ messages }) {
   };
 
   let isThereCurrent = false
+
+  
 
   useEffect(() => {
     const scrollToCurrentMessage = () => {
@@ -128,71 +131,86 @@ function Messages({ messages }) {
 
   console.log(sortedMessages)
 
-  // Reset currentIndex if it's out of bounds
   useEffect(() => {
     if (currentIndex >= pinnedMessages.length && pinnedMessages.length > 0) {
       setCurrentIndex(0)
     }
   }, [pinnedMessages.length, currentIndex])
 
-  const isNearPinnedMessage = () => {
-    let container = document.getElementsByClassName('hellWi')[0]
-    if (!containerRef.current || pinnedMessages.length === 0) {
-      return false
-    }
 
-    const currentPinnedMessage = pinnedMessages[currentIndex]
-    if (!currentPinnedMessage) {
-      return false
-    }
+  const getVisiblePinnedIndex = () => {
+  if (!parentContainerRef.current || pinnedMessages.length === 0) return -1;
 
-    const pinnedMessageElement = messageRefs.current[currentPinnedMessage.id]?.current
+  const containerRect = parentContainerRef.current.getBoundingClientRect();
 
-    if (!pinnedMessageElement) {
-      return false
-    }
+  for (let i = 0; i < pinnedMessages.length; i++) {
+    const pinnedMessage = pinnedMessages[i];
+    const pinnedMessageElement = messageRefs.current[pinnedMessage.id]?.current;
 
-    const messageRect = pinnedMessageElement.getBoundingClientRect()
-    const containerRect = container.getBoundingClientRect()
+    if (!pinnedMessageElement) continue;
 
+    const messageRect = pinnedMessageElement.getBoundingClientRect();
 
-    // Check if message is visible in the viewport
     const isVisible = (
-      messageRect.bottom > containerRect.top + 50 && // Message bottom is below container top + margin
-      messageRect.top < containerRect.bottom - 50    // Message top is above container bottom - margin
-    )
+      messageRect.bottom > containerRect.top + 50 &&
+      messageRect.top < containerRect.bottom - 50
+    );
 
-    return isVisible
-  }
-
-  const handleScroll = () => {
-    if (pinnedMessages.length === 0) return
-
-    const isCurrentVisible = isNearPinnedMessage()
-
-    if (!isCurrentVisible) {
-      // Current pinned message is not visible, cycle to next one
-      setCurrentIndex((prevIndex) => {
-        const nextIndex = (prevIndex + 1) % pinnedMessages.length
-        return nextIndex
-      })
+    if (isVisible) {
+      return i;
     }
   }
 
+  return -1;
+};
+
+
+const lastScrollTop = useRef(0);
+
+const handleScroll = () => {
+  if (!parentContainerRef.current || pinnedMessages.length === 0) return;
+
+  const container = parentContainerRef.current;
+  const containerRect = container.getBoundingClientRect();
+  const scrollTop = container.scrollTop;
+  const scrollingDown = scrollTop > lastScrollTop.current;
+
+  lastScrollTop.current = scrollTop;
+
+  // find closest pinned message
+  let closestIndex = 0;
+  let minDistance = Infinity;
+
+  pinnedMessages.forEach((pinned, i) => {
+    const msgEl = messageRefs.current[pinned.id]?.current;
+    if (!msgEl) return;
+
+    const msgRect = msgEl.getBoundingClientRect();
+    // distance from container top (can tweak offset if needed)
+    const distance = scrollingDown
+      ? msgRect.top - containerRect.top  // downward, next pinned
+      : containerRect.bottom - msgRect.bottom; // upward, previous pinned
+
+    if (distance >= 0 && distance < minDistance) {
+      minDistance = distance;
+      closestIndex = i;
+    }
+  });
+
+  if (closestIndex !== currentIndex) {
+    setCurrentIndex(closestIndex);
+  }
+};
+
+
+
+  // register handler once on mount
   useEffect(() => {
-    const container = document.getElementsByClassName('hellWi')[0]// Use the ref directly
-
-    if (container && pinnedMessages.length > 0) {
-      container.addEventListener('scroll', handleScroll)
-
-      // Do initial check
-      setTimeout(() => handleScroll(), 100)
-
-      return () => {
-        container.removeEventListener('scroll', handleScroll)
-      }
+    if (registerScrollHandler) {
+      registerScrollHandler(handleScroll);
     }
-  }, [pinnedMessages, currentIndex]) // Include currentIndex in dependencies
+  }, [messages, currentIndex]);
+
 
   const [selectedData,setSelectedData] = useState([])
 
@@ -207,13 +225,53 @@ function Messages({ messages }) {
 
   }
 
+  const div = isGroup? document.getElementsByClassName("group-info")[0] :  document.getElementsByClassName("user-info")[0]
+
+ const [obj, setObj] = useState({
+    top: div?.clientHeight,
+    width: parentContainerRef.current?.offsetWidth,
+    left: parentContainerRef.current?.getBoundingClientRect().left || 0,
+  });
+
+  useEffect(() => {
+    if (!parentContainerRef.current) return;
+
+    const update = () => {
+      setObj({
+        top: div?.clientHeight,
+        width: parentContainerRef.current?.offsetWidth,
+        left: parentContainerRef.current?.getBoundingClientRect().left || 0,
+      });
+    };
+
+    update(); // run once initially
+
+    // 👇 listen for resize changes
+    const resizeObserver = new ResizeObserver(() => update());
+    resizeObserver.observe(parentContainerRef.current);
+
+    // also handle window resizes (in case parent moves)
+    window.addEventListener("resize", update);
+
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [parentContainerRef, div]);
+
   return (
     <div
       ref={containerRef}
-      className={`overflow-y-auto flex-1 h-full  ${pinnedMessages.length > 0 || selectedData.length > 0 ?'pt-16':''}`}
+      className={`overflow-y-auto  messages-${groupId?groupId:convId} flex-1 h-full  ${pinnedMessages.length > 0 || selectedData.length > 0 ?'pt-16':''}`}
     >
-      {pinnedMessages.length > 0 && (
-        <div className={'w-full z-20 h-[70px] overflow-auto absolute top-0 left-0'}>
+      {selectedData.length ===0 &&  pinnedMessages.length > 0 && (
+        <div className={`w-full z-20 h-[70px] overflow-auto fixed  left-0`}
+         style={{
+    top: `${obj.top}px`,
+    width: obj.width || '100%',
+    left: obj.left
+  }}
+        >
           <PinnedMessage
             pinnedMessage={pinnedMessages[currentIndex]}
             onScrollToMessage={scrollToMessage}
@@ -223,7 +281,13 @@ function Messages({ messages }) {
       )}
 
       {selectedData.length > 0 && (
-        <div className={'w-full  z-20 xl:h-[70px] lg:h-[70px] md:h-[70px] sm:h-[60px] h-[50px] bg-white px-5 overflow-auto absolute xl:text-[16px] lg:text-[16px] md:text-[14px] sm:text-[12px] text-[12px] top-0 left-0 flex items-center justify-between'}>
+        <div className={'w-full  z-10 xl:h-[70px] lg:h-[70px] md:h-[70px] sm:h-[60px] h-[50px] bg-background px-5 overflow-auto fixed xl:text-[16px] lg:text-[16px] md:text-[14px] sm:text-[12px] text-[12px] flex items-center justify-between'}
+          style={{
+    top: `${obj.top}px`,
+    width: obj.width || '100%',
+    left: obj.left
+  }}
+        >
           {selectedData.length + ' selected items'}
           <div className={'flex items-center space-x-2'}>
             <ShareMessage setSelectedData={setSelectedData} variant={'all'} message_ids={selectedData.filter(d => d.type === 'message').map((d) => d.id)}

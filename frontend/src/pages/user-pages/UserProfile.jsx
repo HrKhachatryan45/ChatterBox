@@ -1,10 +1,12 @@
 import {useNavigate, useParams} from "react-router-dom";
 import { useEffect, useState } from "react";
+import { useCallback } from 'react';
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
 import { Button } from "@/components/ui/button.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.jsx";
 import {
+  LogOut,
   Phone,
   Calendar,
   Camera,
@@ -14,14 +16,13 @@ import {
   UserMinus,
   Video,
   Shield,
-  Edit3, Mail, Edit, Loader2
+  Edit3, Mail, Edit, Loader2,Menu
 } from "lucide-react";
 import { useAuthContext } from "../../context/useAuthContext.jsx";
 import { useSocketContext } from "../../context/useSocketContext.jsx";
 import useGetUserById from "../../hooks/USER/USER_RELATED/useGetUserById.jsx";
 import NavigationSidebar from "@/components/util-components/NavigationSidebar";
-import Skeleton from "react-loading-skeleton";
-// import {Skeleton} from "../../components/ui/skeleton.jsx"
+import {Skeleton} from "@/components/ui/skeleton";
 import 'react-loading-skeleton/dist/skeleton.css'
 import useAddFriend from "../../hooks/USER/USER_RELATED/useAddFriend.jsx";
 import useRemoveFriend from "../../hooks/USER/USER_RELATED/useRemoveFriend.jsx";
@@ -34,7 +35,7 @@ import {useCallContext} from "../../context/useCallContext.jsx";
 
 function UserProfile() {
   const { userId } = useParams();
-  const { authUser } = useAuthContext();
+  const { authUser ,setAuthUser } = useAuthContext();
   const { getUser } = useGetUserById();
   const { onlineUsers } = useSocketContext();
   const [user, setUser] = useState({});
@@ -77,6 +78,26 @@ function UserProfile() {
     const date = new Date(timestamp);
     return `${date.toLocaleDateString('en-GB', { day: 'numeric',month: 'short',year:'numeric' })}`
   };
+
+  
+const formatDate = (dateString) => {
+  const date = new Date(dateString);
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  
+  switch (authUser.user.settings?.dateFormat?.toUpperCase()) {
+    case "YYYY-MM-DD":
+      return `${year}-${month}-${day}`;
+    case "DD/MM/YYYY":
+      return `${day}/${month}/${year}`;
+    case "MM/DD/YYYY":
+      return `${month}/${day}/${year}`;
+    case 'DAY-MONTH-YEAR':
+      return dateString; // fallback
+  }
+};
 
       const {addFriend} = useAddFriend()
 
@@ -159,9 +180,64 @@ function UserProfile() {
     triggerOutgoingCall(user,'voice',conv.id)
   }
 
+  const everyone_ids = useCallback(() => {
+    if (!authUser?.user) return [];
+  
+    return [
+      ...(authUser.user.friends || []),
+      ...(authUser.user.conversations
+        ?.map(c =>
+          c.participants?.filter(ptc => ptc?.id !== authUser.user.id)
+        )
+        .flat() || []),
+      ...(authUser.user.groups
+        ?.map(g =>
+          g.members?.filter(mem => mem?.id !== authUser.user.id)
+        )
+        .flat() || []),
+    ]
+      .map(u => u.id)                      // extract ids
+      .filter(Boolean)                     // remove null/undefined
+      .filter((v, i, arr) => arr.indexOf(v) === i); // deduplicate
+  }, [authUser?.user]);
+  
+
+    const getShowingStatus = (user) => {
+      const contacts = everyone_ids()
+      if(user.id === authUser.user.id) return true
+      if(!user?.settings?.profilePhotoVisibility){
+        return true
+      }
+      switch(user?.settings?.profilePhotoVisibility){
+          case 'everyone':
+              return true
+          case 'contacts':
+            return contacts.includes(user.id) 
+          case 'nobody':
+            return false
+      } 
+      }
+  
+  const [navSidebarOpen, setNavSidebarOpen] = useState(false);
+
+
   return (
     <div className="flex h-screen bg-background">
-      <NavigationSidebar />
+      {authUser && <section className={'h-screen relative'}>
+          <div className={`
+          ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+          transition-transform duration-300 ease-in-out
+          xl:relative lg:relative md:fixed sm:fixed fixed  z-50 top-0 left-0 h-full  
+        `}>
+          <NavigationSidebar />
+        </div>
+        </section>}
+          {authUser && navSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setNavSidebarOpen(false)}
+        />
+      )}
       {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
 
       {onlineUsers && onlineUsers.length > 0 && <div className="flex-1">
@@ -169,6 +245,14 @@ function UserProfile() {
           <div className="relative">
             {/* Cover Photo */}
             <div className="h-64 bg-gradient-to-r from-primary/20 to-secondary/20 ">
+              {authUser &&  <Button
+          variant="ghost"
+          size="icon"
+          className="lg:hidden mt-[20px] ml-[20px]"
+          onClick={() => setNavSidebarOpen(!navSidebarOpen)}
+        >
+          <Menu className="w-5 h-5" />
+        </Button>}
             </div>
 
             {/* Profile Header */}
@@ -184,17 +268,17 @@ function UserProfile() {
                         top: 0,
                         left: 0,
                       }}
-                      circle={true}
+                      className="rounded-full"
                     />
                 </div>
                 </div> : <div className="relative">
                   <Avatar className="w-32 h-32 border-4 border-background">
-                    <AvatarImage src={isUserBlocked(user)?'/images/notFoundUser.png':user.profile_pic} />
+                    <AvatarImage src={isUserBlocked(user)?'/images/notFoundUser.png':getShowingStatus(user)?user?.profile_pic:null} />
                     <AvatarFallback className="text-2xl">
                       {user?.fullname[0]}
                     </AvatarFallback>
                   </Avatar>
-                  {onlineUsers.includes(user?.id) && (
+                  {(onlineUsers.includes(user.id) && ((user?.settings?.lastSeen ?? true))) && (
                     <div className="absolute bottom-2 right-2 w-6 h-6 bg-green-500 rounded-full border-2 border-background" />
                   )}
                 </div>}
@@ -219,6 +303,13 @@ function UserProfile() {
                     <Button onClick={() => navigate('/settings')} variant="outline" className="gap-2">
                       <Edit className="w-4 h-4" />
                       Edit Profile
+                    </Button>
+                    <Button onClick={() => {
+                      setAuthUser(null)
+                      localStorage.removeItem('user')
+                    }} variant="destructive" className="gap-2">
+                      <LogOut className="w-4 h-4 mr-2" />
+                      Sign Out
                     </Button>
                   </div> : <div className="flex flex-wrap gap-3">
                     <Button className="gap-2" onClick={handleMessageUser}>
@@ -278,7 +369,7 @@ function UserProfile() {
                         <Calendar className="w-5 h-5 text-muted-foreground" />
                         <div>
                           <p className="font-medium">Date Of Birth</p>
-                          <p className="text-muted-foreground">{user?.date_of_birth}</p>
+                          <p className="text-muted-foreground">{formatDate(user.date_of_birth)}</p>
                         </div>
                       </div>}
 
@@ -378,7 +469,7 @@ function UserProfile() {
                         <Calendar className="w-5 h-5 text-muted-foreground" />
                         <div>
                           <p className="font-medium">Date Of Birth</p>
-                          <p className="text-muted-foreground">{user?.date_of_birth}</p>
+                          <p className="text-muted-foreground">{formatDate(user.date_of_birth)}</p>
                         </div>
                       </div>}
 

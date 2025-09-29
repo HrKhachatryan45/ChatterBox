@@ -48,4 +48,7 @@ urlpatterns = [
     path('shareMessage',views.shareMessage,name='shareMessage'),
     path('deleteMessages',views.deleteMessages,name='deleteMessages'),
     path('deleteCalls',views.deleteCalls,name='deleteCalls'),
+    path('updateUserInfo',views.updateUserInfo,name='updateUserInfo'),
+    path('update/settings',views.updateSetting,name='updateUserSettings'),
+    path('save/subscription',views.save_subscription,name='save_subscription')
 ]

@@ -12,14 +12,16 @@ class JWTAuthMiddleware:
                 path.startswith('/auth/csrf') or \
                 path.startswith('/auth/logout') or \
                 path.startswith('/auth/refresh/accessToken') or \
-                path.startswith('/auth/verify') or \
+                path.startswith('/auth/verify/') or \
                 path.startswith('/auth/sendVerificationEmail') or \
                 path.startswith('/auth/forgotPasswordEmail') or  \
                 path.startswith('/auth/resetPassword')) or \
+                path.startswith('/auth/verifyDevice') or \
                 path.startswith('/admin'):
 
             return self.get_response(request)
         auth_header = request.headers.get('Authorization')
+        print("Auth Header:",auth_header)
         if not auth_header or not auth_header.startswith('Bearer'):
             return JsonResponse({'error': 'No Token Provided'}, status=401)
         token = auth_header.split(' ')[1]
@@ -32,6 +34,7 @@ class JWTAuthMiddleware:
 
                 user = User.objects.get(id=payload['user_id'])
                 request.user = user
+                print(user,8558)
         except User.DoesNotExist:
             return JsonResponse({'error': 'User not found'}, status=401)
 

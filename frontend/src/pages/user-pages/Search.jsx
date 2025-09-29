@@ -1,4 +1,4 @@
-import {Search as SearchIcon, Users, MessageSquare, Phone, Hash, User} from "lucide-react";
+import {Search as SearchIcon, Users, MessageSquare, Phone, Hash, User,Menu} from "lucide-react";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { Input } from "@/components/ui/input.jsx";
 import { Button } from "@/components/ui/button.jsx";
@@ -8,9 +8,10 @@ import {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {useNavigate} from "react-router-dom";
 import useGetUsersBySearch from "../../hooks/USER/USER_RELATED/useGetUsersBySearch.jsx";
-import Skeleton from "react-loading-skeleton";
+import {Skeleton} from "@/components/ui/skeleton";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
+import { useCallback } from "react";
 
 function useDebounce(value, delay) {
   const [debouncedValue, setDebouncedValue] = useState(value);
@@ -169,41 +170,138 @@ function Search() {
     }
   };
 
-  const formatTime = (timestamp) => {
-        const now = new Date();
-        const date = new Date(timestamp);
-        const isToday = now.toDateString() === date.toDateString();
-        const yesterday = new Date();
-        yesterday.setDate(now.getDate() - 1);
-        const isYesterday = date.toDateString() === yesterday.toDateString();
-        const isSameYear = now.getFullYear() === date.getFullYear();
+ const formatTime = (timestamp) => {
+    const now = new Date();
+    const date = new Date(timestamp);
+    const isToday = now.toDateString() === date.toDateString();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const isYesterday = date.toDateString() === yesterday.toDateString();
+    const isSameYear = now.getFullYear() === date.getFullYear();
 
-        if (isToday) {
-            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        } else if (isYesterday) {
-            return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
-            return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else if (isSameYear) {
-            return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else {
-            return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
-        }
-    };
+     const timeOptions =  (authUser.user.settings?.timeFormat === '12' ?? true )  ?  { hour: '2-digit', minute: '2-digit' }: { hour: '2-digit', minute: '2-digit', hour12: false } ;
+    
+    if (isToday) return date.toLocaleTimeString([],timeOptions);
+    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([],timeOptions)}`;
+    if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
+      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([],timeOptions)}`;
+    }
+    if (isSameYear) {
+      return `${formatDate(date,true)},${date.toLocaleTimeString([], timeOptions)}`;
+    }
+    return `${formatDate(date,false)}, ${date.toLocaleTimeString([], timeOptions)}`;
+  };
+
+
+  const formatDate = (dateString,short) => {
+  const date = new Date(dateString);
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  console.log(date,86);
+  
+  switch (authUser.user.settings?.dateFormat.toUpperCase()) {
+    case "YYYY-MM-DD":
+      return `${year}-${month}-${day}`;
+    case "DD/MM/YYYY":
+      return `${day}/${month}/${year}`;
+    case "MM/DD/YYYY":
+      return `${month}/${day}/${year}`;
+    case 'DAY-MONTH-YEAR':
+      console.log(date,86);
+      
+       return short ?  date.toLocaleDateString("en-US", {
+        day: "2-digit",
+        month: "long", // full month name (January, February…)
+      }):  date.toLocaleDateString("en-US", {
+        day: "2-digit",
+        month: "long", // full month name (January, February…)
+        year: "numeric",
+      });
+  }
+};
+
 
   const navigate  = useNavigate()
 const {onlineUsers} = useSocketContext()
 
+  const everyone_ids = useCallback(() => {
+    if (!authUser?.user) return [];
+  
+    return [
+      ...(authUser.user.friends || []),
+      ...(authUser.user.conversations
+        ?.map(c =>
+          c.participants?.filter(ptc => ptc?.id !== authUser.user.id)
+        )
+        .flat() || []),
+      ...(authUser.user.groups
+        ?.map(g =>
+          g.members?.filter(mem => mem?.id !== authUser.user.id)
+        )
+        .flat() || []),
+    ]
+      .map(u => u.id)                      // extract ids
+      .filter(Boolean)                     // remove null/undefined
+      .filter((v, i, arr) => arr.indexOf(v) === i); // deduplicate
+  }, [authUser?.user]);
+  
+
+    const getShowingStatus = (user) => {
+      const contacts = everyone_ids()
+      if(!user?.settings?.profilePhotoVisibility){
+        return true
+      }
+      switch(user?.settings?.profilePhotoVisibility){
+          case 'everyone':
+              return true
+          case 'contacts':
+            return contacts.includes(user.id) 
+          case 'nobody':
+            return false
+      } 
+     }
+    const [navSidebarOpen, setNavSidebarOpen] = useState(false);
+  
+
+
   return (
     <div className="flex h-screen bg-background">
-      <NavigationSidebar />
+      {authUser && <section className={'h-screen relative'}>
+        <div className={`
+        ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        transition-transform duration-300 ease-in-out
+        xl:relative lg:relative md:fixed sm:fixed fixed  z-50 top-0 left-0 h-full  
+      `}>
+        <NavigationSidebar />
+      </div>
+      </section>}
+
+      {authUser && navSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setNavSidebarOpen(false)}
+        />
+      )}
       {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
 
     {onlineUsers && onlineUsers.length > 0 &&    <div className="flex-1 flex flex-col">
-        {/* Header */}
-        <div className="border-b border-border p-6 bg-card">
-          <h1 className="text-2xl font-semibold text-foreground mb-4">Search</h1>
+        <div className="border-b border-border xl:p-6 lg:p-6 md:p-6 sm:p-4 p-4 bg-card">
 
+        <section className="flex items-center mb-4">
+          {/* Header */}
+        {authUser &&  <Button
+          variant="ghost"
+          size="icon"
+          className="lg:hidden mt-[4px]"
+          onClick={() => setNavSidebarOpen(!navSidebarOpen)}
+        >
+          <Menu className="w-5 h-5" />
+        </Button>}
+          <h1 className="text-2xl m-0 font-semibold text-foreground ">Search</h1>
+
+        </section>
           {/* Search Input */}
           <div className="relative mb-4">
             <SearchIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
@@ -250,7 +348,11 @@ const {onlineUsers} = useSocketContext()
               </div>
             ) : (
               <div className="space-y-2">
-                {loadingSearch? <Skeleton count={3} style={{width:'100%',height:'100px'}}/> : filteredResults.map((result) => {
+                {loadingSearch? <>
+                <Skeleton style={{width:'100%',height:'100px'}} className=""/>
+                <Skeleton style={{width:'100%',height:'100px'}} className=""/>
+                <Skeleton style={{width:'100%',height:'100px'}} className=""/>
+                </> : filteredResults.map((result) => {
                   const isGroup = result.admin;
                   return (
                        <div
@@ -260,7 +362,7 @@ const {onlineUsers} = useSocketContext()
                   >
                     <div className="relative">
                       <Avatar className="w-10 h-10">
-                        <AvatarImage src={isGroup?result.image:result.profile_pic} />
+                        <AvatarImage src={isGroup?result.image:getShowingStatus(result)?result.profile_pic:null} />
                         <AvatarFallback className="bg-accent text-accent-foreground text-xs">{isGroup ? (result?.name ? result.name[0] : '') : (result?.fullname ? result.fullname[0] : '')}</AvatarFallback>
                       </Avatar>
                       <div className="absolute -bottom-1 -right-1 bg-background rounded-full p-1">

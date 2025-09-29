@@ -105,27 +105,28 @@ function GroupSideBar() {
         return userLastActive
     }
 
-    const formatTime = (timestamp) => {
-        const now = new Date();
-        const date = new Date(timestamp);
-        const isToday = now.toDateString() === date.toDateString();
-        const yesterday = new Date();
-        yesterday.setDate(now.getDate() - 1);
-        const isYesterday = date.toDateString() === yesterday.toDateString();
-        const isSameYear = now.getFullYear() === date.getFullYear();
 
-        if (isToday) {
-            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        } else if (isYesterday) {
-            return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
-            return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else if (isSameYear) {
-            return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else {
-            return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
-        }
-    };
+  const formatTime = (timestamp) => {
+    const now = new Date();
+    const date = new Date(timestamp);
+    const isToday = now.toDateString() === date.toDateString();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const isYesterday = date.toDateString() === yesterday.toDateString();
+    const isSameYear = now.getFullYear() === date.getFullYear();
+
+     const timeOptions =  (authUser.user.settings?.timeFormat === '12' ?? true )  ?  { hour: '2-digit', minute: '2-digit' }: { hour: '2-digit', minute: '2-digit', hour12: false } ;
+    
+    if (isToday) return date.toLocaleTimeString([],timeOptions);
+    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([],timeOptions)}`;
+    if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
+      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([],timeOptions)}`;
+    }
+    if (isSameYear) {
+      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], timeOptions)}`;
+    }
+    return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
+  };
 
 
     const {getLinkD} = useGetLinkDetails()
@@ -244,7 +245,7 @@ function GroupSideBar() {
     };
 
     return (
-        <ScrollArea className="w-[380px] h-full bg-card border-l border-border flex flex-col overflow-auto">
+        <ScrollArea className="w-80  h-screen bg-card border-l border-border flex flex-col overflow-auto">
             {/* Profile Header */}
             <div className="p-6 text-center">
                 <Avatar className="w-24 h-24 mx-auto mb-4">
@@ -284,15 +285,15 @@ function GroupSideBar() {
                                     <div className="flex items-center gap-4">
                                         <div className="relative">
                                             <Avatar className="w-12 h-12 cursor-pointer" onClick={() => {
-                            navigate('/profile/' + member.id)
-                        }}>
+                                                navigate('/profile/' + member.id)
+                                            }}>
                                                 <AvatarImage src={isUserBlocked(member)?'/images/notFoundUser.png':member.profile_pic}/>
                                                 <AvatarFallback
                                                     className="bg-primary text-primary-foreground font-medium">
                                                     {member.fullname.charAt(0)}
                                                 </AvatarFallback>
                                             </Avatar>
-                                            {onlineUsers.includes(member.id) && (
+                                            { (onlineUsers.includes(member.id) && ((member?.settings?.lastSeen ?? true))) && (
                                                 <div
                                                     className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-background"></div>
                                             )}
@@ -304,30 +305,31 @@ function GroupSideBar() {
                                                     {member.id !== authUser.user.id && (member.fullname.length > 25 ? member.fullname.slice(0,22)+'...': member.fullname) }
                                                     {member.id == authUser.user.id &&  (member.fullname.length > 20 ? member.fullname.slice(0,17)+'...': member.fullname) + ' (You)'}
                                                 </h3>
-                                                {member.id.toString() === group.admin.toString() && (
-                                                    <Badge variant="destructive" className="text-xs">
+                                                {/* {member.id.toString() === group.admin.toString() && (
+                                                    <Badge variant="destructive" className="text-xs xl:flex lg:flex md:flex sm:hidden hidden">
                                                         Admin
                                                     </Badge>
                                                 )}
                                                 {isFriend(member.id) && member.id.toString() !== group.admin.toString() && (
-                                                    <Badge variant="secondary" className="text-xs">
+                                                    <Badge variant="secondary" className="text-xs xl:flex lg:flex md:flex sm:hidden hidden">
                                                         Friend
                                                     </Badge>
-                                                )}
+                                                )} */}
 
+                                               
                                             </div>
                                             <div className="flex items-center gap-2">
-                                                {onlineUsers.includes(member.id) && (
+                                                {onlineUsers.includes(member.id) && ((member?.settings?.lastSeen ?? true)) && (
                                                     <span className="text-xs text-green-600 font-medium">
                                                     • Online
                                                   </span>
                                                 )}
-                                                {!onlineUsers.includes(member.id) && (
+                                                {(!onlineUsers.includes(member.id) || 
+                                                (onlineUsers.includes(member.id) && (!(member?.settings?.lastSeen ?? true)))) && (
                                                     <span className="text-xs text-gray-500 font-medium">
-                                                    Last Seen: {getLastActive(member)}
+                                                    Last Seen: { (onlineUsers.includes(member.id) && (!(member?.settings?.lastSeen ?? true)))?'Recently':getLastActive(member)}
                                                   </span>
                                                 )}
-
                                             </div>
                                         </div>
                                         {authUser.user.id !== member.id && <div className={'flex items-center '}>

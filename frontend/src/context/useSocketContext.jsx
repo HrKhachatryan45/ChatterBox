@@ -14,7 +14,6 @@ export const SocketContextProvider = ({ children }) => {
     const isInitializing = useRef(false);
 
     useEffect(() => {
-        // Check if we have an authenticated user
         if (!authUser?.user?.id) {
             if (socket) {
                 setSocket(null)
@@ -32,9 +31,9 @@ export const SocketContextProvider = ({ children }) => {
 
         const initializeWebSocket = () => {
             try {
-                // const wsUrl = `wss://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`; //when we deploy it on ngrok use wss for secure
+                const wsUrl = `wss://${import.meta.env.VITE_WEBSOCKET_HOST}/ws/chat/${authUser.user.id}/`; //when we deploy it on ngrok use wss for secure
 
-                const wsUrl = `ws://${import.meta.env.VITE_SERVER_HOST}/ws/chat/${authUser.user.id}/`;
+                // const wsUrl = `ws://${import.meta.env.VITE_WEBSOCKET_HOST}/ws/chat/${authUser.user.id}/`;
                 const newSocket = new WebSocket(wsUrl);
 
                 newSocket.onopen = () => {
@@ -59,7 +58,7 @@ export const SocketContextProvider = ({ children }) => {
                     isInitializing.current = false;
                 };
 
-                // Listen to incoming WebSocket messages
+
                 newSocket.onmessage = (event) => {
                     try {
                         const message = JSON.parse(event.data);
@@ -68,13 +67,10 @@ export const SocketContextProvider = ({ children }) => {
                         if (message.event === 'onlineUsers') {
                             setOnlineUsers(message.onlineUsers)
                         }
-                             else if (message.event === 'userUpdated'){
-                        console.log(message.user_data)
+                    else if (message.event === 'userUpdated' && message.action === 'isMe'){
                         setAuthUser(prev => ({user:message.user_data,access_token: prev.access_token}))
                         localStorage.setItem('user',JSON.stringify({user:message.user_data,access_token: authUser.access_token}))
                     }
-
-
                     } catch (error) {
                         console.error("Error processing WebSocket message:", error);
                     }
@@ -185,7 +181,7 @@ export const SocketContextProvider = ({ children }) => {
                             setAuthUser({user:updatedUser,access_token:user.access_token})
                         }
                     }
-                    else if (message.event === 'userUpdated'){
+                    else if (message.event === 'userUpdated' && message.action !== 'isOther'){
                         console.log(message.user_data)
                         setAuthUser(prev => ({user:message.user_data,access_token: prev.access_token}))
                         localStorage.setItem('user',JSON.stringify({user:message.user_data,access_token: authUser.access_token}))
@@ -194,9 +190,10 @@ export const SocketContextProvider = ({ children }) => {
                           setOnlineUsers(message.onlineUsers)
                         }
                     else if (message.event === 'receiveNotification'){
+                        console.log(message.notification)
                         setAuthUser((prevAuthUser) => {
-
-                                const updatedNotifications = [...prevAuthUser.user.notifications, message.notification];
+                                
+                                const updatedNotifications = [...prevAuthUser.user.notifications, message.notification.notification];
                                 const updatedUser = {
                                     ...prevAuthUser.user,
                                    notifications : updatedNotifications,
@@ -212,8 +209,19 @@ export const SocketContextProvider = ({ children }) => {
                                     return fullAuth;
                                 }
 
-                                return prevAuthUser; // No update if nothing changed
+                                return prevAuthUser; 
                             });
+                            const user = JSON.parse(localStorage.getItem('user'))
+                            console.log(message.notification.notification.type == 'message',5)
+                            console.log((authUser.user?.settings?.soundNotifications ?? true),2)
+                            if(message.notification?.notification?.type?.toLowerCase()?.trim() == 'message' && (user.user?.settings?.soundNotifications ?? true)){
+                                    const audio = document.getElementById("global-audio-player");
+                                    audio.muted = false
+                                    if (audio) {
+                                        audio.currentTime = 0; // rewind to start
+                                        audio.play().catch(err => console.log("Play blocked", err));
+                                    }
+                            }
                     }
                     else if (message.event === 'updateConversation'){
                         try {
@@ -339,10 +347,28 @@ export const SocketContextProvider = ({ children }) => {
                         setAuthUser((prev) => ({user:updatedUser,access_token:prev.access_token}))
                         localStorage.setItem(JSON.stringify({user:updatedUser,access_token:prev.access_token}))
                     }
+                    else if (message.event === 'userUpdated' && message.action === 'isOther'){
+                        let user = JSON.parse(localStorage.getItem('user'))
+                        let updatedConvMessages = user.user.conv_messages.map((msg) => msg.sender.id === message.user_data.id ? {...msg,sender:message.user_data}:msg)
+                        let updatedGroupMessages = user.user.group_messages.map((msg) => msg.sender.id === message.user_data.id ? {...msg,sender:message.user_data}:msg)
+                        let updatedFriends = user.user.friends.map((friend) => friend.id === message.user_data.id ? message.user_data:friend)
+                        let updatedConvs = user.user.conversations.map((conv) => {
+                            const ptcs = conv.participants.map((ptc) => ptc.id === message?.user_data.id ? message.user_data : ptc)
+                            return {...conv,participants:ptcs}
+                        } )
+                        let updatedGroups = user.user.groups.map((gc) => {
+                            const mems = gc.members.map((mem) => mem.id === message?.user_data.id ? message.user_data : mem)
+                            return {...gc,members:mems}
+                        })
+                        let updatedUserC = {...user.user,friends:updatedFriends,conversations:updatedConvs,groups:updatedGroups,conv_messages:updatedConvMessages,group_messages:updatedGroupMessages}
+                        setAuthUser(prev => ({user:updatedUserC,access_token: prev.access_token}))
+                        localStorage.setItem('user',JSON.stringify({user:updatedUserC,access_token: authUser.access_token}))
+                    }
                 } catch (error) {
                     console.error("Error processing WebSocket message:", error);
                 }
             }
+
         }
     }, [socket]); // Trigger this useEffect every time the socket changes
 

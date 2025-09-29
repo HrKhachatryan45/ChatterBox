@@ -2,7 +2,7 @@ import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.jsx";
-import {Search, Archive as ArchiveIcon, RotateCcw, Trash2, Loader2} from "lucide-react";
+import {Search, Archive as ArchiveIcon, RotateCcw, Trash2, Loader2,Menu} from "lucide-react";
 import {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import GroupAndChatDisplay from "../../components/util-components/GroupAndChatDisplay.jsx";
@@ -33,7 +33,7 @@ function Archive() {
        const filteredChats = archivedConvs?.filter(chat => {
          let userX = chat?.participants?.find(ptc => ptc?.id?.toString() !== authUser.user.id.toString())
          return userX.fullname.toLowerCase().startsWith(searchQuery.toLowerCase())
-       })
+       }) || []
       let archivedGroups = user?.user?.groups?.filter((c) => c?.is_archived?.includes(authUser.user.id.toString()))
 
        const filteredGroups = archivedGroups?.filter(gc => {
@@ -63,15 +63,41 @@ function Archive() {
 
   const {onlineUsers} = useSocketContext()
 
+  const [navSidebarOpen, setNavSidebarOpen] = useState(false);
+
+
   return (
     <div className="flex h-screen bg-background">
-      <NavigationSidebar />
+     {authUser && <section className={'h-screen relative'}>
+        <div className={`
+        ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        transition-transform duration-300 ease-in-out
+        xl:relative lg:relative md:fixed sm:fixed fixed  z-50 top-0 left-0 h-full  
+      `}>
+        <NavigationSidebar />
+      </div>
+      </section>}
+
+      {authUser && navSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setNavSidebarOpen(false)}
+        />
+      )}
 
       {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
       {onlineUsers && onlineUsers.length > 0 &&  <div className="flex-1 flex flex-col">
         {/* Header */}
         <div className="border-b border-border p-6 bg-card">
           <div className="flex items-center gap-3 mb-4">
+            {authUser &&  <Button
+                      variant="ghost"
+                      size="icon"
+                      className="lg:hidden mt-[4px]"
+                      onClick={() => setNavSidebarOpen(!navSidebarOpen)}
+                    >
+                      <Menu className="w-5 h-5" />
+                    </Button>}
             <ArchiveIcon className="w-6 h-6 text-primary" />
             <h1 className="text-2xl font-semibold text-foreground">Archived Chats</h1>
           </div>

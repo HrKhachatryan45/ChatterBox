@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<style>
+body {
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  color: #1f2937;
+  margin: 40px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.navbat{
+  width: 100%;
+  padding: 5px;
+  
+}
+.footer {
+  width: 100%;
+  background-color: #667eea;
+  color: white;
+  padding: 10px;
+}
+
+.header-table td {
+  vertical-align: middle;
+  padding: 5px;
+}
+
+.content-header {
+  margin-top: 20px;
+  border: 1px solid #e2e8f0;
+  padding: 10px;
+}
+
+.chat-container {
+  margin-top: 20px;
+  border: 1px solid #e2e8f0;
+  padding: 10px;
+}
+
+.message {
+ width: 100%;
+}
+
+.msg-cont{
+  padding: 6px 10px;
+  border-radius: 8px;
+  margin: 5px 0;
+  max-width: 70%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.from-me {
+  background-color: #667eea;
+  color: white;
+  margin-left: auto;
+}
+
+.from-other {
+  background-color: #f3f4f6;
+  color: #111;
+  margin-right: auto;
+}
+
+.timestamp {
+  font-size: 10px;
+  color: gray;
+  margin: 2px 0;
+}
+
+.call-item {
+  border-left: 4px solid #0ea5e9;
+  background-color: #e0f2fe;
+  padding: 6px;
+  margin: 5px 0;
+}
+
+
+</style>
+</head>
+<body>
+{% load static %}
+<table class="navbar">
+<tr>
+<td style="position: relative;">
+        <img src="{{ icon }}" alt="Chat Icon" style="height:40px; width:40px;left:30px;position: absolute; left: 20px;">
+        <span style="font-size:20px; font-weight:bold; color:#111827;position: absolute; left: 60px;">ChatterBox</span>
+</td>
+<td style="text-align:right">
+  Exported by {{ user.fullname }} <br/> on {{ now }}
+</td>
+</tr>
+</table>
+
+
+
+<!-- Content Header -->
+<table class="header-table content-header">
+<tr>
+{% if detail.image %}
+<td>
+  <table>
+    <tr>
+      <td colspan="3" style="display: flex;align-items: center;">
+        <img src="{{ detail.image }}" width="50" height="50" alt="Profile Image">
+      </td>
+      <td colspan="8" style="padding-left: 10px; vertical-align: middle;display: flex;align-items: center;">
+        <h2>{{ detail.name }}</h2>
+      </td>
+    </tr>
+  </table>
+</td>
+{% else %}
+<td>
+  <table>
+    <tr>
+      <td style="display: flex;align-items: center;">
+        <div style="width: 50px; height: 50px; border-radius: 50%; 
+                    background-color: #e2e8f0; text-align: center; display: flex; align-items: center; justify-content: center; line-height: 50px; font-weight: bold;">
+          {{ detail.name|first }}
+        </div>
+      </td>
+      <td style="padding-left: 10px; vertical-align: middle;display: flex;align-items: center;">
+        <h2>{{ detail.name }}</h2>
+      </td>
+    </tr>
+  </table>
+</td>
+{% endif %}
+
+
+<td>
+  <strong>{{ detail.name }}</strong><br>
+  Chat Export • {{ messages|length }} messages
+</td>
+</tr>
+</table>
+<!-- Chat Container -->
+<!-- Chat Container -->
+<div class="chat-container">
+{% for msg in messages %}
+  <table style="width: 100%; margin-bottom: 10px;">
+    <tr>
+      <!-- Message -->
+      <td style="width: 60%; vertical-align: top;">
+        <div class="message {% if msg.sender.id == user.id %}from-me{% else %}from-other{% endif %}">
+          {{ msg.message }}
+
+          <!-- Media items -->
+          {% if msg.media %}
+            <div style="margin-top:6px;">
+              {% for media in msg.media %}
+                {% if media.media_type == "photo" %}
+                  <div style="margin-top:4px;">
+                    <img src="{{ media.media_file }}" style="width:100px;height:100px; border-radius:6px;" alt="Image">
+                  </div>
+               {% elif media.media_type == "audio" %}
+              <div style="margin-top:4px; display:flex; align-items:center; gap:4px;">
+                <!-- Audio SVG -->
+               <img style="width: 20px; height: 20px;" src="{% static 'img/mp3.png' %}" alt="File Icon"/>
+                <span style="font-size:12px; color:#555;">Audio message</span>
+                <a href="{{ media.media_file }}" target="_blank" style="margin-left:6px;">[Play]</a>
+              </div>
+            {% elif media.media_type == "video" %}
+              <div style="margin-top:4px; display:flex; align-items:center; gap:4px;">
+                <!-- Video SVG -->
+                <img style="width: 20px; height: 20px;" src="{% static 'img/mp4.png' %}" alt="File Icon"/>
+
+                <span style="font-size:12px; color:#555;">Video</span>
+                <a href="{{ media.media_file }}" target="_blank" style="margin-left:6px;">[Open Video]</a>
+              </div>
+            {% else %}
+              <div style="margin-top:4px; display:flex; align-items:center; gap:4px;">
+                <!-- File/Attachment SVG -->
+               <img style="width: 20px; height: 20px;" src="{% static 'img/universal.png' %}" alt="File Icon"/>
+               
+                <a href="{{ media.media_file }}" target="_blank">Download file</a>
+              </div>
+            {% endif %}
+
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      </td>
+
+      <!-- Timestamp -->
+      <td style="width: 40%; text-align: right; vertical-align: bottom;">
+        <div class="timestamp">{{ msg.created_at }}</div>
+      </td>
+    </tr>
+  </table>
+{% endfor %}
+
+{% for call in calls %}
+  <div class="call-item">
+    <strong>{{ call.type|title }} Call</strong> - {{ call.status }}<br>
+    Duration: {{ call.duration }}<br>
+    Time: {{ call.created_at }}
+  </div>
+{% endfor %}
+</div>
+
+
+<div id="footer" style="position: fixed; bottom: -60px; left: 0; right: 0; height: 50px; text-align: center; font-size:11px; color:#555;">
+  © {{ now|date:"Y" }} ChatterBox. All rights reserved.
+  <br/>
+  Page <pdf:pagenumber /> of <pdf:pagecount />
+</div>
+
+</body>
+</html>

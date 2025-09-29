@@ -13,5 +13,11 @@ urlpatterns = [
     path('verify/<str:tokenV>',views.verifyAccount,name='verify_token'),
     path('sendVerificationEmail', views.sendVerificationEmail, name='sendVerificationEmail'),
     path('forgotPasswordEmail',views.forgotPasswordEmail,name='forgotPasswordEmail'),
-    path('resetPassword/<str:uid64>/<str:token>', views.resetPassword, name='resetPassword')
+    path('resetPassword/<str:uid64>/<str:token>', views.resetPassword, name='resetPassword'),
+    path('changePassword', views.changePassword, name='changePassword'),
+    path('getQRCode', views.getQRCode, name='getQRCode'),
+    path('verify2FAOtp', views.verify2FAOtp, name='verify2FAOtp'),
+    path('disable2Fa', views.disable2FA, name='disable2FA'),
+    path('exportChat', views.exportChatHistory, name='exportChat'),
+    path('verifyDevice',views.verifyTheDevice,name='verifyDevice')
 ]

@@ -1,7 +1,9 @@
 import os
+import base64
+from django.conf import settings
 import jwt
 import uuid
-from datetime import datetime,timedelta
+from datetime import datetime,timedelta,date
 from django.forms import model_to_dict
 from django.core.mail import EmailMessage
 from .models import User, Conversation, Message, MessageMedia, Group, Notification,Reaction,Call
@@ -37,15 +39,23 @@ def toJson(user,userFromDB = None):
                 'email':userF.email,
                 'blocked_users':[str(userC.id) for userC in userF.blocked_users.all()],
                 'last_login': userF.last_login.isoformat() if userF.last_login else "",
-                'date_of_birth' : getUserFriendlyDate(userF.date_of_birth.isoformat()) if userF.date_of_birth else ""
+                'date_of_birth' : getUserFriendlyDate(userF.date_of_birth.isoformat()) if userF.date_of_birth else "",
+                'settings': userF.settings
             }
             friend_list.append(friend_obj)
         user_data['friends'] = friend_list
         user_data['last_login'] = user.last_login.isoformat() if user.last_login else ""
-        if user.date_of_birth:
-            user_data['date_of_birth'] = getUserFriendlyDate(user.date_of_birth.isoformat())
+        user_data['qr_code_uri'] = user.qr_code_uri
+        user_data['login_type'] = 'SOCIAL_AUTH' if user.password == 'GOOGLE_AUTH' else 'NORMAL'
+        user_data['is_2fa_enabled'] = user.is_2fa_enabled
+        dob = user.date_of_birth
+
+        if isinstance(dob, (date, datetime)):
+            user_data['date_of_birth'] = getUserFriendlyDate(dob.isoformat())
+        elif isinstance(dob, str) and dob:
+            user_data['date_of_birth'] = getUserFriendlyDate(dob)
         else:
-            user_data['date_of_birth'] = ""  #
+            user_data['date_of_birth'] = ""
 
     return user_data
 
@@ -283,8 +293,33 @@ def convertToNormalObj(user,userFromDB):
 
 def sendEmail(to,templateX,user,token = None,reset_link = None):
     print(user,87)
+    icon_path = os.path.join(settings.BASE_DIR, 'chat', 'templates', 'icon.png')
+    instagram_path = os.path.join(settings.BASE_DIR, 'chat', 'templates', '6_instagram2x.png')
+    twitter_path = os.path.join(settings.BASE_DIR, 'chat', 'templates', '5_twitter2x.png')
+    facebook_path = os.path.join(settings.BASE_DIR, 'chat', 'templates', '4_facebook2x.png')
+    linkedin_path = os.path.join(settings.BASE_DIR, 'chat', 'templates', '7_linkedin2x.png')
+    with open(icon_path, "rb") as f:
+        encoded_icon = base64.b64encode(f.read()).decode()
+
+    with open(instagram_path, "rb") as f:
+        encoded_instagram = base64.b64encode(f.read()).decode()
+
+    with open(facebook_path, "rb") as f:
+        encoded_facebook = base64.b64encode(f.read()).decode()
+
+    with open(linkedin_path, "rb") as f:
+        encoded_linkedin = base64.b64encode(f.read()).decode()
+
+    with open(twitter_path, "rb") as f:
+        encoded_twitter = base64.b64encode(f.read()).decode()
+
+    logo_base64 = f"data:image/png;base64,{encoded_icon}"
+    i_base64 = f"data:image/png;base64,{encoded_instagram}"
+    t_base64 = f"data:image/png;base64,{encoded_twitter}"
+    l_base64 = f"data:image/png;base64,{encoded_linkedin}"
+    f_base64 = f"data:image/png;base64,{encoded_facebook}"
     subject = templateX.subject.format(fullname=user['fullname'])
-    body = templateX.body.format(fullname=user['fullname'],verification_link=token,reset_link=reset_link)
+    body = templateX.body.format(fullname=user['fullname'],verification_link=token,reset_link=reset_link,logo=logo_base64,instagram=i_base64,facebook=f_base64,linkedin=l_base64,twitter=t_base64)
     email = EmailMessage(
         subject=subject,
         body=body,
@@ -329,3 +364,13 @@ def emitSocketMessage(receiver_id,type,data,action=None):
                 }
             )
 
+import redis
+
+redis_client = redis.Redis(host='localhost', port=6379, db=0)
+
+REDIS_USER_SID_MAP = "user_sid_map"
+
+def get_online_users():
+    all_users = redis_client.hgetall(REDIS_USER_SID_MAP)
+    # decode bytes keys to str if needed
+    return [k.decode() if isinstance(k, bytes) else k for k in all_users.keys()]

@@ -7,7 +7,7 @@ import NavigationSidebar from "../../components/util-components/NavigationSideba
 
 function Welcome() {
   const { authUser } = useAuthContext()
-  const [navSidebarOpen, setNavSidebarOpen] = useState(true);
+  const [navSidebarOpen, setNavSidebarOpen] = useState(false);
 
   const navigate = useNavigate()
 
@@ -17,7 +17,7 @@ function Welcome() {
         <div className={`
         ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         transition-transform duration-300 ease-in-out
-        fixed  z-50 top-0 left-0 h-full  
+        xl:relative lg:relative md:fixed sm:fixed fixed  z-50 top-0 left-0 h-full  
       `}>
         <NavigationSidebar />
       </div>
@@ -30,7 +30,7 @@ function Welcome() {
         />
       )}
 
-      <div className="flex-1 min-h-screen overflow-auto">
+      <div className="flex-1 max-h-screen overflow-auto">
         <header className="p-4 lg:p-6">
           <div className="flex items-center justify-between max-w-7xl mx-auto">
             <div className="flex items-center gap-2">

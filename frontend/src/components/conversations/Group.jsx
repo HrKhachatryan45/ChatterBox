@@ -38,6 +38,9 @@ function Group({group,setLeftSidebarOpen}) {
         group.membersX = group.members.filter((user) => user.id != authUser.user.id)
 
         for (const user of group.membersX) {
+            if (onlineUsers.includes(user.id) && (!(user?.settings?.lastSeen ?? true))){
+                continue
+            }
 
             if(onlineUsers.includes(user.id) ) {
                 lastActive = 'Now'
@@ -289,13 +292,13 @@ function Group({group,setLeftSidebarOpen}) {
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className={`hover:text-blue-500 top-1 z-10 h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity bg-transparent backdrop-blur-sm hover:bg-muted  border text-white`}
+                                        className={`hover:text-blue-500 top-1 z-10 h-6 w-6 p-0 opacity-100 transition-opacity bg-transparent backdrop-blur-sm hover:bg-muted  border text-white`}
                                     >
                                         <MoreVertical className="h-3 w-3" />
                                     </Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent
-                                       className="w-40 bg-background/95 backdrop-blur-sm border absolute left-0 shadow-lg rounded-xl p-1"
+                                       className="w-40 bg-background/95 backdrop-blur-sm border absolute xl:left-0 lg:left-0 md:left-0 sm:right-0 right-0 shadow-lg rounded-xl p-1"
                                        sideOffset={4}
                                 >
                                     {group.is_pinned.includes(authUser.user.id) ? <DropdownMenuItem
@@ -342,10 +345,10 @@ function Group({group,setLeftSidebarOpen}) {
                                             ev.stopPropagation()
                                             handleLeaveGroup()
                                         }}
-                                        className="cursor-pointerhover:bg-destructive/10 focus:bg-destructive/10 rounded-lg mx-1 my-0.5 transition-colors"
+                                        className="cursor-pointer hover:bg-destructive/10 focus:bg-destructive/10 rounded-lg mx-1 my-0.5 transition-colors"
                                     >
                                                 <LogOut className="mr-3 h-4 w-4 text-destructive" />
-                                                <span className="font-medium text-black">Leave group</span>
+                                                <span className="font-medium ">Leave group</span>
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>

@@ -17,9 +17,13 @@ export default defineConfig(({ mode }) => ({
       '/user':{
         target: 'http://localhost:8000',
         changeOrigin: true
-      }
-    }
+      },
+    },
+    allowedHosts:[
+      'v05j1kbk-5173.uks1.devtunnels.ms'
+    ]
   },
+  
 
   resolve: {
     alias: {

@@ -35,13 +35,13 @@ const Index = () => {
     const {onlineUsers} = useSocketContext()
 
    return (
-    <div className="h-screen flex bg-background overflow-hidden">
+    <div className="max-h-screen flex bg-background overflow-hidden">
       <div className={`
         ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
-        transition-transform duration-300 ease-in-out
+        transition-transform duration-300 ease-in-out max-h-screen
         ${navSidebarOpen ? 'relative' : 'fixed lg:relative'}
-        z-50 lg:z-auto
-        h-full
+        z-30 lg:z-auto
+        h-dvh
       `}>
         <NavigationSidebar leftSideBarOpen={leftSidebarOpen} setLeftSidebarOpen={setLeftSidebarOpen} />
       </div>
@@ -50,18 +50,18 @@ const Index = () => {
       {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
 
 
-     {onlineUsers && onlineUsers.length > 0 &&  <div className={'h-full flex w-full'}>
+     {onlineUsers && onlineUsers.length > 0 &&  <div className={'max-h-screen flex w-full'}>
           <div className={`
-        ${leftSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        ${leftSidebarOpen ? 'translate-x-0' : '-translate-x-[1500px] lg:translate-x-0'}
         transition-transform duration-300 ease-in-out
-        ${leftSidebarOpen ? 'relative' : 'fixed lg:relative'}
+        ${leftSidebarOpen ? 'fixed' : 'fixed lg:relative'}
         z-40 lg:z-auto
         h-full
       `}>
         <Conversations setLeftSidebarOpen={setLeftSidebarOpen}  />
       </div>
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col h-dvh min-w-0">
           { isSelected && (doesConvExist || doesGroupExist) ? ((isPartOfGroup || isPartOfConv) ?
           <ChatMain rightOpen={rightSidebarOpen} setRightSideBarOpen={setRightSidebarOpen}/> : <Unauthorized/>)   : <WelcomeScreen username={authUser?.user?.fullname}/>}
       </div>
@@ -71,7 +71,7 @@ const Index = () => {
 
       {(leftSidebarOpen || rightSidebarOpen) && (
         <div
-          className="lg:hidden fixed inset-0 bg-black/50 z-30"
+          className="lg:hidden fixed inset-0 bg-black/50 z-10"
           onClick={() => {
             setLeftSidebarOpen(false);
             setRightSidebarOpen(false);

@@ -8,8 +8,8 @@ const alertVariants = cva(
     {
         variants: {
             variant: {
-                success: "bg-success-background border-success text-success-foreground shadow-success/20",
-                error: "bg-error-background border-error text-error-foreground shadow-error/20",
+                success: "bg-success-background border-success text-success shadow-success/20",
+                error: "bg-error-background border-error text-error shadow-error/20",
                 warning: "bg-warning-background border-warning text-warning-foreground shadow-warning/20",
                 info: "bg-info-background border-info text-info-foreground shadow-info/20",
             },
@@ -28,12 +28,12 @@ const alertVariants = cva(
 
 
 const AlertMessage = ({
-                                                       variant,
-                                                       size,
-                                                       message,
-                                                       className,
-                                                       showIcon = true
-                                                   }) => {
+    variant,
+    size,
+    message,
+    className,
+    showIcon = true
+}) => {
     const getIcon = () => {
         if (!showIcon) return null;
 
@@ -53,9 +53,9 @@ const AlertMessage = ({
     };
 
     return (
-        <div className={cn(alertVariants({ variant, size }), "shadow-lg backdrop-blur-sm", className)}>
+        <div className={cn(alertVariants({ variant, size }), "shadow-lg  backdrop-blur-sm", className)}>
             {getIcon()}
-            <span className="flex-1 font-medium">{message}</span>
+            <span className="flex-1 font-medium text-left">{message}</span>
         </div>
     );
 };

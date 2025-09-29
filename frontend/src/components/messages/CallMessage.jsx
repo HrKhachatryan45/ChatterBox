@@ -2,21 +2,22 @@ import React, {useState} from 'react';
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger} from "../ui/dropdown-menu.jsx";
 import {Button} from "../ui/button.jsx";
-import {MoreVertical, Phone, PhoneOff,VideoOff, Trash2,ArrowUpRight} from "lucide-react";
+import {MoreVertical, Phone, PhoneOff,VideoOff,Video, Trash2,ArrowUpRight} from "lucide-react";
 import {AvatarFallback, AvatarImage,Avatar} from "../ui/avatar.jsx";
 import useDeleteCalls from "../../hooks/USER/CALLS/useDeleteCalls.jsx";
-
+import { useNavigate } from 'react-router-dom';
+import { useCallback } from 'react';
 
 function CallMessage({call}) {
     const {authUser} = useAuthContext()
     const isFromMe = call.hostId === authUser.user.id
     const [dropdownOpen,setDropdownOpen] = useState(false)
-
+    const navigate = useNavigate()
      const isMobile = () => {
         return /Mobi|Android|iPhone|iPad|iPod|Windows Phone/i.test(navigator.userAgent);
       };
 
-  const formatTime = (timestamp) => {
+ const formatTime = (timestamp) => {
     const now = new Date();
     const date = new Date(timestamp);
     const isToday = now.toDateString() === date.toDateString();
@@ -25,13 +26,15 @@ function CallMessage({call}) {
     const isYesterday = date.toDateString() === yesterday.toDateString();
     const isSameYear = now.getFullYear() === date.getFullYear();
 
-    if (isToday) return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+     const timeOptions =  (authUser.user.settings?.timeFormat === '12' ?? true )  ?  { hour: '2-digit', minute: '2-digit' }: { hour: '2-digit', minute: '2-digit', hour12: false } ;
+    
+    if (isToday) return date.toLocaleTimeString([],timeOptions);
+    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([],timeOptions)}`;
     if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
-      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([],timeOptions)}`;
     }
     if (isSameYear) {
-      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], timeOptions)}`;
     }
     return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
   };
@@ -65,12 +68,51 @@ function CallMessage({call}) {
         }]);
     }
 
+    
+      const everyone_ids = useCallback(() => {
+        if (!authUser?.user) return [];
+      
+        return [
+          ...(authUser.user.friends || []),
+          ...(authUser.user.conversations
+            ?.map(c =>
+              c.participants?.filter(ptc => ptc?.id !== authUser.user.id)
+            )
+            .flat() || []),
+          ...(authUser.user.groups
+            ?.map(g =>
+              g.members?.filter(mem => mem?.id !== authUser.user.id)
+            )
+            .flat() || []),
+        ]
+          .map(u => u.id)                      // extract ids
+          .filter(Boolean)                     // remove null/undefined
+          .filter((v, i, arr) => arr.indexOf(v) === i); // deduplicate
+      }, [authUser?.user]);
+      
+    
+        const getShowingStatus = (user) => {
+          const contacts = everyone_ids()
+          if(!user?.settings?.profilePhotoVisibility){
+            return true
+          }
+          switch(user?.settings?.profilePhotoVisibility){
+              case 'everyone':
+                  return true
+              case 'contacts':
+                return contacts.includes(user.id) 
+              case 'nobody':
+                return false
+          } 
+         }
+      
+
     return (
         <div className={`flex ${isFromMe ? 'justify-end' : 'justify-start'} mb-4 w-full  rounded-md px-4  `}>
                 <div className={`flex items-end gap-2 w-full  ${isFromMe ? 'flex-row-reverse' : 'flex-row'}`}>
         {!isFromMe && (
-          <Avatar className="w-8 h-8">
-            <AvatarImage src={user?.profile_pic} alt="Profile" />
+            <Avatar onClick={() => navigate('/profile/'+user?.id)} className="w-8 h-8 cursor-pointer ">
+            <AvatarImage src={getShowingStatus(user)?user?.profile_pic:null} alt="Profile" />
             <AvatarFallback className="bg-accent text-accent-foreground text-xs">
               {user?.fullname[0] || 'U'}
             </AvatarFallback>
@@ -103,14 +145,14 @@ function CallMessage({call}) {
                         className="cursor-pointer hover:bg-destructive/10 focus:bg-destructive/10  focus:text-destructive rounded-lg mx-1 my-0.5 transition-colors"
                     >
                         <Trash2 className="mr-3 h-4 w-4 text-destructive" />
-                        <span className="font-medium text-black">Delete</span>
+                        <span className="font-medium text-foreground">Delete</span>
                     </DropdownMenuItem>}
                 </DropdownMenuContent>
             </DropdownMenu>
 
                               <div style={{ touchAction: isMobile() ? 'none' : 'auto' }}
                 onContextMenu={handleOpenDropDown}
-                onTouchStart={handleOpenDropDownTouch} className={`px-4 py-2 w-fit relative flex items-center justify-start rounded-2xl ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-foreground rounded-bl-md'}`}>
+                onTouchStart={handleOpenDropDownTouch} className={`px-4 py-2 w-fit relative flex items-center justify-start rounded-2xl ${isFromMe ? 'bg-gradient-to-r from-chat-message-sent to-accent text-white rounded-br-md' : 'bg-chat-message-received text-black rounded-bl-md'}`}>
                                   {call.status === 'success'?(call.type === 'voice'?<Phone className={'w-4 h-4 mr-2'}/>:<Video className={'w-4 h-4 mr-2'}/>):
                                       (call.type === 'voice'?<PhoneOff className={'w-4 h-4 text-destructive mr-2'}/>:<VideoOff className={'w-4 h-4 text-destructive mr-2'}/>)}
                                   <section className={'w-fit flex flex-col '}>

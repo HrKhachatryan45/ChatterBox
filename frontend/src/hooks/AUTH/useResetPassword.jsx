@@ -6,11 +6,11 @@ const useResetPassword = () => {
     const [error,setError] = useState("")
     const [loading,setLoading] = useState(false)
     const {getCookie} = useGetCookie()
-    const resetPassword = async (resetForm,uid64,token) => {
+    const resetPassword = async (resetForm,uid64,token,otp = null) => {
         const csrftoken = getCookie('csrftoken')
         setLoading(true)
         try {
-            const response = await fetch(`/auth/resetPassword/${uid64}/${token}` ,{
+            const response = await fetch(`/auth/resetPassword/${uid64}/${token}?otp=${otp}` ,{
                 method:"POST",
                 headers: {
                     'Content-Type': 'application/json',
@@ -35,6 +35,6 @@ const useResetPassword = () => {
             setLoading(false)
         }
     }
-    return {resetPassword,error,success,loading}
+    return {resetPassword,error,success,loading,setError}
 }
 export default  useResetPassword;

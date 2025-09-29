@@ -237,9 +237,59 @@ const handleAnswerCall = async () => {
     }));
   };
 
-  useEffect(() => {
-    console.log(callState,4514)
-  }, [callState]);
+
+useEffect(() => {
+  let intervalId;
+
+  switch (callState.callType) {
+    case "incoming": {
+      const audio = document.getElementById(
+        "incoming-audio-player"
+      ) ;
+      if (audio) {
+        audio.currentTime = 0;
+        audio.loop = true; // loop until stopped
+        audio.play().catch((err) => console.log("Play blocked", err));
+      }
+      break;
+    }
+    case "outgoing": {
+      const audioO = document.getElementById(
+        "outgoing-audio-player"
+      );
+      if (audioO) {
+        audioO.currentTime = 0;
+        audioO.loop = true;
+        audioO.play().catch((err) => console.log("Play blocked", err));
+      }
+      break;
+    }
+    default:
+      break;
+  }
+
+  return () => {
+    // cleanup: stop both audios when callType changes or effect unmounts
+    const incoming = document.getElementById(
+      "incoming-audio-player"
+    );
+    const outgoing = document.getElementById(
+      "outgoing-audio-player"
+    );
+
+    if (incoming) {
+      incoming.pause();
+      incoming.currentTime = 0;
+    }
+    if (outgoing) {
+      outgoing.pause();
+      outgoing.currentTime = 0;
+    }
+
+    if (intervalId) clearInterval(intervalId);
+  };
+}, [callState.callType]);
+
 
   const {authUser,setAuthUser} = useAuthContext()
   const handleSocketMessage = async (event) => {

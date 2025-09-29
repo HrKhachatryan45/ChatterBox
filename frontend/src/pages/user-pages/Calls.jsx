@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
 import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs.jsx";
-import {Search, Phone, Video, PhoneCall, PhoneIncoming, PhoneMissed, Clock, Loader2, Trash2} from "lucide-react";
+import {Search, Phone, Video, PhoneCall, PhoneIncoming, PhoneMissed, Clock, Loader2, Trash2, Menu} from "lucide-react";
 import React, {useEffect, useState} from "react";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
@@ -67,28 +67,57 @@ function Calls() {
     }
   };
 
-    const formatTime = (timestamp) => {
-        const now = new Date();
-        const date = new Date(timestamp);
-        const isToday = now.toDateString() === date.toDateString();
-        const yesterday = new Date();
-        yesterday.setDate(now.getDate() - 1);
-        const isYesterday = date.toDateString() === yesterday.toDateString();
-        const isSameYear = now.getFullYear() === date.getFullYear();
+ const formatTime = (timestamp) => {
+    const now = new Date();
+    const date = new Date(timestamp);
+    const isToday = now.toDateString() === date.toDateString();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const isYesterday = date.toDateString() === yesterday.toDateString();
+    const isSameYear = now.getFullYear() === date.getFullYear();
 
-        if (isToday) {
-            return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        } else if (isYesterday) {
-            return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
-            return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else if (isSameYear) {
-            return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        } else {
-            return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
-        }
-    };
+     const timeOptions =  (authUser.user.settings?.timeFormat === '12' ?? true )  ?  { hour: '2-digit', minute: '2-digit' }: { hour: '2-digit', minute: '2-digit', hour12: false } ;
+    
+    if (isToday) return date.toLocaleTimeString([],timeOptions);
+    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([],timeOptions)}`;
+    if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
+      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([],timeOptions)}`;
+    }
+    if (isSameYear) {
+      return `${formatDate(date,true)},${date.toLocaleTimeString([], timeOptions)}`;
+    }
+    return `${formatDate(date,false)}, ${date.toLocaleTimeString([], timeOptions)}`;
+  };
 
+
+  const formatDate = (dateString,short) => {
+  const date = new Date(dateString);
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  console.log(date,86);
+  
+  switch (authUser.user.settings?.dateFormat?.toUpperCase()) {
+    case "YYYY-MM-DD":
+      return `${year}-${month}-${day}`;
+    case "DD/MM/YYYY":
+      return `${day}/${month}/${year}`;
+    case "MM/DD/YYYY":
+      return `${month}/${day}/${year}`;
+    case 'DAY-MONTH-YEAR':
+      console.log(date,86);
+      
+       return short ?  date.toLocaleDateString("en-US", {
+        day: "2-digit",
+        month: "long", // full month name (January, February…)
+      }):  date.toLocaleDateString("en-US", {
+        day: "2-digit",
+        month: "long", // full month name (January, February…)
+        year: "numeric",
+      });
+  }
+};
   const getCallTypeIcon = (callType) => {
     return callType === 'video' ? <Video className="w-4 h-4" /> : <Phone className="w-4 h-4" />;
   };
@@ -110,16 +139,44 @@ function Calls() {
      setSelectedItems([])
   }
 
+  const [navSidebarOpen, setNavSidebarOpen] = useState(false);
+
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
-      <NavigationSidebar />
+        {authUser && <section className={'h-screen relative'}>
+        <div className={`
+        ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        transition-transform duration-300 ease-in-out
+        xl:relative lg:relative md:fixed sm:fixed fixed  z-50 top-0 left-0 h-full  
+      `}>
+        <NavigationSidebar />
+      </div>
+      </section>}
+
+      {authUser && navSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setNavSidebarOpen(false)}
+        />
+      )}
       {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
 
       {onlineUsers && onlineUsers.length > 0 &&  <div className="flex-1 flex flex-col">
         {/* Header */}
-        <div className="border-b border-border p-6 bg-card">
-          <h1 className="text-2xl font-semibold text-foreground mb-4">Calls</h1>
+         <div className="border-b border-border xl:p-6 lg:p-6 md:p-6 sm:p-4 p-4 bg-card">
+
+       <section className="flex items-center mb-4 ">
+          {authUser &&  <Button
+          variant="ghost"
+          size="icon"
+          className="lg:hidden mt-[4px]"
+          onClick={() => setNavSidebarOpen(!navSidebarOpen)}
+        >
+          <Menu className="w-5 h-5" />
+        </Button>}
+          <h1 className="text-2xl font-semibold text-foreground">Calls</h1>
+       </section>
           
           {/* Search */}
           <div className="relative mb-4">
@@ -133,11 +190,11 @@ function Calls() {
           </div>
            <div className={'w-full flex items-center justify-between'}>
                 <div className="flex flex-wrap gap-2 justify-start">
-              <Button onClick={() => setActiveType('all')} size="sm" className={`flex items-center gap-2 ${activeType === 'all' ? '' : 'bg-background text-black'}`}>
+              <Button onClick={() => setActiveType('all')} size="sm" variant="outline" className={`flex items-center gap-2 ${activeType === 'all' ? 'bg-primary text-white' : ''}`}>
                 <Phone className="w-4 h-4" />
                 All Calls
               </Button>
-              <Button onClick={() => setActiveType('group')} size="sm" className={`flex items-center gap-2 ${activeType === 'group' ? '' : 'bg-background text-black'}`}>
+              <Button onClick={() => setActiveType('group')} size="sm" variant="outline" className={`flex items-center gap-2 ${activeType === 'group' ? 'bg-primary text-white' : ''}`}>
                 <Phone className="w-4 h-4" />
                 Group Calls
               </Button>
@@ -235,13 +292,20 @@ function Calls() {
                             {getCallTypeIcon(call.type)}
                             <span>{formatTime(call.created_at)}</span>
                             {call.duration && (
-                              <>
+                              <div className="xl:flex lg:flex md:flex sm:flex hidden items-center gap-1">
                                 <span>•</span>
                                 <Clock className="w-3 h-3" />
                                 <span>{call.duration}</span>
-                              </>
+                              </div>
                             )}
                           </div>
+                          {call.duration && (
+                              <div className="xl:hidden text-muted-foreground lg:hidden md:hidden sm:hidden flex items-center gap-1">
+                                <span>•</span>
+                                <Clock className="w-3 h-3" />
+                                <span>{call.duration}</span>
+                              </div>
+                            )}
                         </div>
 
                         <div className="flex gap-2 items-center justify-center">

@@ -133,6 +133,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         if user:  # Only send update if user is valid
             await self.channel_layer.send(self.channel_name, {
                 "type": "user.update",
+                'action':'isMe',
                 "data": user
             })
         else:
@@ -180,6 +181,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         except User.DoesNotExist:
             logger.error(f"No user with id {user_id} found")
             return None
+
 
     @sync_to_async
     def update_user_last_login(self):
@@ -346,6 +348,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         # Send the typing notification to the receiver's WebSocket
         await self.send(text_data=json.dumps({
             'event': 'userUpdated',
+            'action':event['action'],
             'user_data': data
         }))
 

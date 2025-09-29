@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import {Edit, Upload, Image, Wallpaper, Loader2,Trash2} from "lucide-react";
 import {AlertMessage} from "../ui/alert-message.jsx";
 import useChangeConvWallpaper from "../../hooks/USER/CONVERSATION/useChangeConvWallpaper.jsx";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 function EditChatPopup({conv}) {
   const [open, setOpen] = useState(false);
@@ -81,10 +82,11 @@ function EditChatPopup({conv}) {
           </Button>
         </DialogTrigger>
         <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
+          <ScrollArea style={{width:'100%',height:"95%"}}>
+            <DialogHeader>
             <DialogTitle className="text-xl font-semibold">Edit Chat</DialogTitle>
           </DialogHeader>
-          <div className="space-y-6">
+          <div className="space-y-6 overflow-auto">
             {/* Wallpaper Upload */}
             <div className="space-y-3">
               <Label className="text-sm font-medium">Chat Wallpaper</Label>
@@ -128,11 +130,11 @@ function EditChatPopup({conv}) {
 
             <div className="space-y-3 space-x-3">
               <Label className="text-sm font-medium">Choose a Linear Background</Label>
-              <div className="grid grid-cols-4 gap-2">
+              <div className="grid xl:grid-cols-4 lg:grid-cols-4 md:grid-cols-4 sm:grid-cols-3 grid-cols-3 gap-2">
                 {gradients.map((gradient) => (
                      <div
                       key={gradient.id}
-                      className={`w-24 h-16 rounded-lg ${gradient.gradient} cursor-pointer`}
+                      className={` h-16 rounded-lg ${gradient.gradient} cursor-pointer`}
                       onClick={() => {
                         setWallpaperPreview("")
                         setWallpaper(null)
@@ -163,6 +165,7 @@ function EditChatPopup({conv}) {
               </Button>
             </div>
           </div>
+          </ScrollArea>
         </DialogContent>
       </Dialog>
   );

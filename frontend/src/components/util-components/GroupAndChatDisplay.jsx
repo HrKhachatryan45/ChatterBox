@@ -3,6 +3,7 @@ import {
     Video,
      Image, Headphones
 } from "lucide-react";
+import {useCallback} from "react";
 import {AvatarImage,AvatarFallback,Avatar} from "../ui/avatar.jsx";
 import {Badge} from "../ui/badge.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
@@ -10,7 +11,7 @@ import {useAuthContext} from "../../context/useAuthContext.jsx";
 import {Checkbox} from "../ui/checkbox.jsx";
 import {useNavigate} from "react-router-dom";
 
-function GroupAndChatDisplay({group,conversation,handleChatToggle,selectedItems}) {
+function GroupAndChatDisplay({group,conversation,handleChatToggle,selectedItems,isFromSettings,exportChat}) {
     const isGroup = group ? true : false
     const {authUser} = useAuthContext()
 
@@ -92,22 +93,63 @@ function GroupAndChatDisplay({group,conversation,handleChatToggle,selectedItems}
 
     const navigate = useNavigate()
 
+
+
+    const everyone_ids = useCallback(() => {
+    if (!authUser?.user) return [];
+
+    return [
+    ...(authUser.user.friends || []),
+    ...(authUser.user.conversations
+        ?.map(c =>
+        c.participants?.filter(ptc => ptc?.id !== authUser.user.id)
+        )
+        .flat() || []),
+    ...(authUser.user.groups
+        ?.map(g =>
+        g.members?.filter(mem => mem?.id !== authUser.user.id)
+        )
+        .flat() || []),
+    ]
+    .map(u => u.id)                      // extract ids
+    .filter(Boolean)                     // remove null/undefined
+    .filter((v, i, arr) => arr.indexOf(v) === i); // deduplicate
+    }, [authUser?.user]);
+
+
+    const getShowingStatus = (user) => {
+    const contacts = everyone_ids()
+    if(!user?.settings?.profilePhotoVisibility){
+        return true
+    }
+    switch(user?.settings?.profilePhotoVisibility){
+        case 'everyone':
+            return true
+        case 'contacts':
+            return contacts.includes(user.id) 
+        case 'nobody':
+            return false
+    } 
+    }
+
+
+
     return (
         <div
-            onClick={() => navigate(isGroup?'/group/' + group.id :'/conversation/' + conversation.id)}
+            onClick={() => isFromSettings ?? false ? exportChat(isGroup?{'group_id':group.id,'type':'group'}:{'conv_id':conversation.id,'type':'conv'}):navigate(isGroup?'/group/' + group.id :'/conversation/' + conversation.id)}
             key={isGroup?group.id:conversation.id}
             className="p-4 rounded-lg border border-border hover:bg-[#9ca4b433] transition-colors group cursor-pointer"
         >
                 <div className="flex items-center gap-4">
                     <div className="relative">
                         <Avatar className="w-12 h-12" >
-                            <AvatarImage src={isGroup?group.image:user.profile_pic}/>
+                            <AvatarImage src={isGroup?group.image:getShowingStatus(user)?user.profile_pic:null}/>
                             <AvatarFallback
                                 className="bg-primary text-primary-foreground font-medium">
                                 {isGroup?group.name.charAt(0):user.fullname.charAt(0)}
                             </AvatarFallback>
                         </Avatar>
-                        {!isGroup && onlineUsers.includes(user.id) && (
+                        {!isGroup && (onlineUsers.includes(user.id) && ((user?.settings?.lastSeen ?? true)))  && (
                             <div
                                 className="absolute -bottom-1 -right-1 w-4 h-4 bg-green-500 rounded-full border-2 border-background"></div>
                         )}
@@ -132,9 +174,9 @@ function GroupAndChatDisplay({group,conversation,handleChatToggle,selectedItems}
                                 </Badge>}
                             </div>
                     </div>
-                     <div className="flex items-center gap-2">
+                     {!(isFromSettings ?? false) && <div className="flex items-center gap-2">
                                 <Checkbox onClick={(ev) => ev.stopPropagation()} checked={isGroup?selectedItems.some(chat => chat.id === group.id):selectedItems.some(chat => chat.id === conversation.id)} onCheckedChange={() => handleChatToggle(isGroup?group.id:conversation.id,isGroup?'group':'conversation')} />
-                     </div>
+                     </div>}
                     </section>
                 </div>
         </div>

@@ -86,27 +86,28 @@ import useDeleteConversation from "../../hooks/USER/CONVERSATION/useDeleteConver
      }
      getThem()
    }, [authUser.user.conv_messages]);
-   const formatTime = (timestamp) => {
-     const now = new Date();
-     const date = new Date(timestamp);
-     const isToday = now.toDateString() === date.toDateString();
-     const yesterday = new Date();
-     yesterday.setDate(now.getDate() - 1);
-     const isYesterday = date.toDateString() === yesterday.toDateString();
-     const isSameYear = now.getFullYear() === date.getFullYear();
+ const formatTime = (timestamp) => {
+    const now = new Date();
+    const date = new Date(timestamp);
+    const isToday = now.toDateString() === date.toDateString();
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    const isYesterday = date.toDateString() === yesterday.toDateString();
+    const isSameYear = now.getFullYear() === date.getFullYear();
 
-     if (isToday) {
-       return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-     } else if (isYesterday) {
-       return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-     } else if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
-       return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-     } else if (isSameYear) {
-       return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-     } else {
-       return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
-     }
-   };
+     const timeOptions =  (authUser.user.settings?.timeFormat === '12' ?? true )  ?  { hour: '2-digit', minute: '2-digit' }: { hour: '2-digit', minute: '2-digit', hour12: false } ;
+    
+    if (isToday) return date.toLocaleTimeString([],timeOptions);
+    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([],timeOptions)}`;
+    if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
+      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([],timeOptions)}`;
+    }
+    if (isSameYear) {
+      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], timeOptions)}`;
+    }
+    return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
+  };
+
 
     const handleDownloadMedia = async (mediaUrl, mediaName) => {
             // Try to fetch without CORS restrictions
@@ -156,8 +157,27 @@ import useDeleteConversation from "../../hooks/USER/CONVERSATION/useDeleteConver
         await deleteConversation(conversation.id)
     }
 
+
+const formatDate = (dateString) => {
+  const date = new Date(dateString);
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  switch (authUser.user.settings?.dateFormat?.toUpperCase()) {
+    case "YYYY-MM-DD":
+      return `${year}-${month}-${day}`;
+    case "DD/MM/YYYY":
+      return `${day}/${month}/${year}`;
+    case "MM/DD/YYYY":
+      return `${month}/${day}/${year}`;
+    case 'DAY-MONTH-YEAR':
+      return dateString; // fallback
+  }
+};
+
   return (
-    <ScrollArea className="w-80 h-full bg-card border-l border-border flex flex-col overflow-auto relative">
+    <ScrollArea className="w-80 h-screen bg-card border-l border-border flex flex-col overflow-auto relative">
       {/* Profile Header */}
       <div className="p-6 text-center">
             <Avatar className="w-24 h-24 mx-auto mb-4">
@@ -216,7 +236,7 @@ import useDeleteConversation from "../../hooks/USER/CONVERSATION/useDeleteConver
             <span className="text-sm font-medium">Date Of Birth</span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-foreground">{user.date_of_birth}</span>
+            <span className="text-foreground">{formatDate(user.date_of_birth)}</span>
             <Button variant="ghost" size="sm" className="h-6 w-6 p-0">
               <Calendar className="w-3 h-3"/>
             </Button>

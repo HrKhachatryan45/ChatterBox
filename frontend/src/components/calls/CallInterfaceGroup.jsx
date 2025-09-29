@@ -126,11 +126,12 @@ const handleDragEnd = () => {
     };
 
 
-
+const [showEndedUI, setShowEndedUI] = useState(false);
   useEffect(() => {
     if (callState.callType === 'ended') {
-      setEndDuration(sessionStorage.getItem('callDGroup'));
-      localStorage.removeItem('activeCall')
+      setEndDuration(localStorage.getItem('callDGroup'));
+      localStorage.setItem('activeCall',false)
+          setShowEndedUI(true);   // <-- trigger modal visibility
     }
     else if(callState.callType === 'incoming' || callState.callType === 'outgoing' || callState.callType === 'active'){
         localStorage.setItem('activeCall',true)
@@ -690,10 +691,14 @@ useEffect(() => {
 
         return () => {
             if (!callState.callType || callState.callType == ''){
-                sessionStorage.removeItem('callDGroup')
+                localStorage.removeItem('callDGroup')
             }
         }
     }, []);
+
+    useEffect(() => {
+      console.log(callState)
+    },[callState])
 
   if (callState.callType === 'incoming') {
     return (
@@ -788,7 +793,7 @@ useEffect(() => {
     );
   }
 
-  if (callState.callType === 'ended') {
+  if (callState.callType === 'ended' || showEndedUI) {
     return (
       <div className="fixed z-50 inset-0  flex items-center justify-center bg-black/80 backdrop-blur-sm">
         <div className="bg-gradient-to-br from-background to-background/95 rounded-3xl shadow-2xl border border-border/20 p-8 w-80 mx-4">
@@ -796,7 +801,8 @@ useEffect(() => {
             <Button
               onClick={() => {
                 setCallState({option:'',status:'',callType:"",duration:""})
-                sessionStorage.removeItem('callDGroup')
+                setShowEndedUI(false)
+                localStorage.removeItem('callDGroup')
               }}
               variant="ghost"
               size="sm"
@@ -1063,7 +1069,7 @@ useEffect(() => {
         )}
 
         {/* Controls - Fixed height */}
-        <div className={`p-2 md:p-4 ${isMinimized ? 'h-full  bg-white' : 'h-[10%] bg-background/95'} flex items-center justify-center border-t border-border/20`}>
+        <div className={`p-2 md:p-4 ${isMinimized ? 'h-full  bg-background/50' : 'h-[10%] bg-background/95'} flex items-center justify-center border-t border-border/20`}>
           <div className="flex justify-center w-full items-center h-full gap-2 md:gap-4">
             {!isMinimized && (
               <Button

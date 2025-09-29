@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react";
-import { Search, UserPlus, MessageCircle, Phone, Video, MoreVertical } from "lucide-react";
+import { Search, UserPlus, MessageCircle, Phone, Video, MoreVertical,Menu } from "lucide-react";
 import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.jsx";
@@ -76,16 +76,42 @@ const Contacts = () => {
 
 
 
+  const [navSidebarOpen, setNavSidebarOpen] = useState(false);
 
   return (
     
     <div className="h-screen flex  bg-background">
-      <NavigationSidebar/>
+   {authUser && <section className={'h-screen relative'}>
+          <div className={`
+          ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+          transition-transform duration-300 ease-in-out
+          xl:relative lg:relative md:fixed sm:fixed fixed  z-50 top-0 left-0 h-full  
+        `}>
+          <NavigationSidebar />
+        </div>
+        </section>}
+          {authUser && navSidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+          onClick={() => setNavSidebarOpen(false)}
+        />
+      )}
       {!onlineUsers || onlineUsers.length === 0 && <FullScreenLoader/>}
        {onlineUsers && onlineUsers.length > 0 && <div className="flex-1 flex flex-col">
       <div className="p-6 border-b border-border">
         <div className="flex items-center justify-between mb-4">
-          <h1 className="text-2xl font-bold text-foreground">Contacts</h1>
+           <section className="flex items-center mb-4 ">
+          {authUser &&  <Button
+          variant="ghost"
+          size="icon"
+          className="lg:hidden mt-[4px]"
+          onClick={() => setNavSidebarOpen(!navSidebarOpen)}
+        >
+          <Menu className="w-5 h-5" />
+        </Button>}
+           <h1 className="text-2xl font-bold text-foreground">Contacts</h1>
+
+       </section>
           <Badge variant="secondary" className="text-sm">
             {filteredUsers.length} contacts
           </Badge>

@@ -35,27 +35,28 @@ function MediaCarousel({ open, onOpenChange, mediaItems, selectedIndex , onSelec
   };
 
   if (!currentItem) return null;
-  const formatTime = (timestamp) => {
+ const formatTime = (timestamp) => {
     const now = new Date();
     const date = new Date(timestamp);
     const isToday = now.toDateString() === date.toDateString();
-    const yesterday = new Date();
+    const yesterday = new Date(now);
     yesterday.setDate(now.getDate() - 1);
     const isYesterday = date.toDateString() === yesterday.toDateString();
     const isSameYear = now.getFullYear() === date.getFullYear();
 
-    if (isToday) {
-      return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    } else if (isYesterday) {
-      return `Yesterday, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    } else if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
-      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    } else if (isSameYear) {
-      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    } else {
-      return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
+     const timeOptions =  (authUser.user.settings?.timeFormat === '12' ?? true )  ?  { hour: '2-digit', minute: '2-digit' }: { hour: '2-digit', minute: '2-digit', hour12: false } ;
+    
+    if (isToday) return date.toLocaleTimeString([],timeOptions);
+    if (isYesterday) return `Yesterday, ${date.toLocaleTimeString([],timeOptions)}`;
+    if ((now - date) / (1000 * 60 * 60 * 24) < 7) {
+      return `${date.toLocaleDateString([], { weekday: 'short' })}, ${date.toLocaleTimeString([],timeOptions)}`;
     }
+    if (isSameYear) {
+      return `${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${date.toLocaleTimeString([], timeOptions)}`;
+    }
+    return `${date.toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' })}`;
   };
+
 
 
     const handleDownloadSelected = async () => {

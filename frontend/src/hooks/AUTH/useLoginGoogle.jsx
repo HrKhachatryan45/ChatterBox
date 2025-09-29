@@ -3,12 +3,15 @@ import useGetCookie from "../CSRF/useGetCookie.jsx";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
 
 const useLoginGoogle = () => {
+    const [data,setData] = useState({})
     const [loadingG, setLoadingG] = useState(false);
     const [errorG, setErrorG] = useState('');
     const {getCookie} = useGetCookie()
     const [successG, setSuccessG] = useState('');
     const {setAuthUser} = useAuthContext()
     const loginGoogle = async (token) => {
+    const res = await fetch('https://api.ipify.org?format=json');
+    const { ip } = await res.json();
 
     const csrftoken =  getCookie('csrftoken')
         setSuccessG('')
@@ -21,7 +24,7 @@ const useLoginGoogle = () => {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': csrftoken, // from cookie
               },
-              body: JSON.stringify({access_token:token}),
+              body: JSON.stringify({access_token:token,userAgentString:navigator.userAgent,ip}),
               credentials: 'include', // <-- important
             });
 
@@ -35,6 +38,7 @@ const useLoginGoogle = () => {
                 localStorage.setItem('user',JSON.stringify(json))
                 setAuthUser(json)
             }
+            setData(json)
 
         }catch (error) {
             console.log(error);
@@ -42,6 +46,6 @@ const useLoginGoogle = () => {
             setLoadingG(false);
         }
     }
-    return {loginGoogle,errorG,loadingG,successG,setErrorG}
+    return {loginGoogle,errorG,loadingG,successG,setErrorG,data}
 }
 export default useLoginGoogle

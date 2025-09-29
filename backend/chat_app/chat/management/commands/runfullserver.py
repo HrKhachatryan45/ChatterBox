@@ -56,16 +56,16 @@ class Command(BaseCommand):
                 finally:
                     stream.close()
 
-            # Start Django server
+            # Start Django server using venv python
             django_proc = subprocess.Popen(
-                ["python", "manage.py", "runserver", "127.0.0.1:8000"],
+                [sys.executable, "manage.py", "runserver", "127.0.0.1:8000"],
                 # stdout=subprocess.PIPE,
                 # stderr=subprocess.PIPE
             )
 
-            # Start Uvicorn Socket.IO server
+            # Start Uvicorn Socket.IO server using venv python
             uvicorn_proc = subprocess.Popen(
-                ["uvicorn", "chat_app.asgi:application", "--host", "127.0.0.1", "--port", "8001"],
+                [sys.executable, "-m", "uvicorn", "chat_app.asgi:application", "--host", "127.0.0.1", "--port", "8001"],
                 # stdout=subprocess.PIPE,
                 # stderr=subprocess.PIPE
             )

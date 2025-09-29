@@ -11,6 +11,7 @@ All colors MUST be HSL.
     --background: 240 10% 98%;
     --foreground: 240 10% 9%;
 
+
     /* Success & Error States */
     --success: 120 60% 50%;
     --success-foreground: 0 0% 100%;
@@ -82,10 +83,28 @@ All colors MUST be HSL.
     --sidebar-accent-foreground: 240 5.9% 10%;
 
     --sidebar-border: 220 13% 91%;
+    
+    --font-size-base: 16px;
 
     --sidebar-ring: 217.2 91.2% 59.8%;
   }
 
+
+  .text-small {
+    --font-size-base: 14px;
+  }
+
+  .text-medium {
+    --font-size-base: 16px;
+  }
+
+  .text-large {
+    --font-size-base: 18px;
+  }
+
+  body {
+    font-size: var(--font-size-base);
+  }
   .dark {
     --background: 222.2 84% 4.9%;
     --foreground: 210 40% 98%;
@@ -96,11 +115,6 @@ All colors MUST be HSL.
     --popover: 222.2 84% 4.9%;
     --popover-foreground: 210 40% 98%;
 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
 
     --muted: 217.2 32.6% 17.5%;
     --muted-foreground: 215 20.2% 65.1%;
@@ -145,3 +159,4 @@ All colors MUST be HSL.
 input[type='date']{
   width: 100%;
 }
+

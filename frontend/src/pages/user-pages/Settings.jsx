@@ -1,12 +1,25 @@
-import React, { useState } from "react";
+import React, { useState,useEffect, useReducer, useCallback } from "react";
 import  NavigationSidebar from "@/components/util-components/NavigationSidebar";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar.jsx";
 import { Button } from "@/components/ui/button.jsx";
+import useUpdateUserInfo from '../../hooks/USER/USER_RELATED/useUpdateUserInfo.jsx'
+import useChangePassword from "@/hooks/AUTH/useChangePassword.jsx";
 import { Input } from "@/components/ui/input.jsx";
 import { Label } from "@/components/ui/label.jsx";
+import {Check, Settings as SettingsIcon,Loader2,Trash2,Menu} from "lucide-react"
 import { Switch } from "@/components/ui/switch.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select.jsx";
 import { Separator } from "@/components/ui/separator.tsx";
+import useGetQrCode from "../../hooks/AUTH/useGetQRCode.jsx";
+import {AlertMessage} from "@/components/ui/alert-message.jsx";
+import useVerify2FAOtp from "../../hooks/AUTH/useVerifyOtp.jsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog"
 import { ScrollArea } from "@/components/ui/scroll-area.jsx";
 import {
   Bell,
@@ -25,7 +38,13 @@ import {
 import FullScreenLoader from "../../components/ui/FullScreenLoader.jsx";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
-
+import useUpdateSettings from "../../hooks/USER/USER_RELATED/useUpdateSettings.jsx";
+import { QRCodeCanvas } from "qrcode.react";
+import useDisable2Fa from "../../hooks/AUTH/useDisable2Fa.jsx";
+import BlockedUsers from "../../components/util-components/BlockedUsers.jsx";
+import GroupAndChatDisplay from "../../components/util-components/GroupAndChatDisplay.jsx";
+import useExportChat from "../../hooks/AUTH/useExportChat.jsx";
+import useSaveSubscription from "../../hooks/USER/USER_RELATED/useSaveSubscription.jsx";
 const settingsMenuItems = [
   { id: "profile", label: "Profile", icon: User },
   { id: "notifications", label: "Notifications", icon: Bell },
@@ -45,51 +64,337 @@ const formatDateOfBirth = (date) => {
 }
 
  function Settings() {
+  const [openCPass, setOpenCPass] = useState(false)
   const [activeSection, setActiveSection] = useState("profile");
-  const {authUser} = useAuthContext()
+  const {authUser,setAuthUser} = useAuthContext()
+  const [settings, setSettings] = useState(Object.values(authUser.user.settings).length !== 0 || !authUser.user.settings ? authUser.user.settings :   {
+    pushNotifications: true,
+    soundNotifications: true,
+    desktopNotifications: false,
+    messagePreview: true,
+    lastSeen: true,
+    readReceipts: true,
+    profilePhotoVisibility: "everyone",
+    theme: "light",
+    fontSize: "medium",
+    language: "en",
+    timeFormat: "12",
+    dateFormat: "day-month-year"
+  });
+
+const everyone_ids = useCallback(() => {
+  if (!authUser?.user) return [];
+
+  return [
+    ...(authUser.user.friends || []),
+    ...(authUser.user.conversations
+      ?.map(c =>
+        c.participants?.filter(ptc => ptc?.id !== authUser.user.id)
+      )
+      .flat() || []),
+    ...(authUser.user.groups
+      ?.map(g =>
+        g.members?.filter(mem => mem?.id !== authUser.user.id)
+      )
+      .flat() || []),
+  ]
+    .map(u => u.id)                      // extract ids
+    .filter(Boolean)                     // remove null/undefined
+    .filter((v, i, arr) => arr.indexOf(v) === i); // deduplicate
+}, [authUser?.user]);
+
+
   const [userData,setUserData] = useState({
     fullname:authUser.user.fullname,
     email:authUser.user.email,
     mobile:authUser.user.mobile || 'N/A',
-    date_of_birth:formatDateOfBirth(authUser.user.date_of_birth),
+    date_of_birth:authUser.user.date_of_birth && authUser.user.date_of_birth !== '' ? formatDateOfBirth(authUser.user.date_of_birth) : 'N/A',
     profession:authUser.user.profession || 'N/A',
     gender:authUser.user.gender || 'N/A'
   })
 
    const [photo,setPhoto] = useState(null)
-   const [photoPreview,setPhotoPreview] = useState(authUser.user.profile_pic)
+   const [photoPreview,setPhotoPreview] = useState(authUser.user.profile_pic === 'avatar' || authUser.user.profile_pic === 'delete' ? '/images/placeholder.svg' : authUser.user.profile_pic)
+
+   const {updateUserInfo,loadingInfo} = useUpdateUserInfo()
+
+   const {updateSettings,loadingSettings} = useUpdateSettings()
+
 
    const handleSaveChanges = async (ev) => {
       ev.preventDefault()
+   
 
      const formData = new FormData()
-
      if (photo){
        formData.append('profile_pic',photo)
      }
+     if (userData.profile_pic === 'delete'){
+      formData.append('profile_pic','delete')
+     }
+      everyone_ids().forEach(id => formData.append("everyone_ids", id))
      formData.append('fullname',userData.fullname)
      formData.append('date_of_birth',userData.date_of_birth)
      formData.append('profession',userData.profession)
      formData.append('gender',userData.gender)
      formData.append('mobile',userData.mobile)
 
+     await updateUserInfo(formData)
+
    }
 
      const handlePhotoChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setPhoto(file);
-      const reader = new FileReader();
-      reader.onload = (e) => setPhotoPreview(e.target?.result);
-      reader.readAsDataURL(file);
+      const file = e.target.files?.[0];
+      if (file) {
+        setPhoto(file);
+        const reader = new FileReader();
+        reader.onload = (e) => setPhotoPreview(e.target?.result);
+        reader.readAsDataURL(file);
+      }
+  };
+
+    const updateSettingValue = async (key, value) => {
+ 
+      const newSettings = { ...settings, [key]: value };
+      setSettings(newSettings);
+      await updateSettings({settings:newSettings,everyone_ids:everyone_ids()});
+    };
+
+    useEffect(() => {
+      console.log('Settings changed:', settings);
+    },[settings])
+
+
+
+
+     const [open2FA, setOpen2FA] = useState(false)
+  const [qrStep, setQrStep] = useState(1) 
+  const [changeStep, setChangeStep] = useState(1) 
+  const {getQRCode} = useGetQrCode()
+  const [qrCode,setQrCode] = useState('')
+  const {disable2Fa,loading:loadingDisable} = useDisable2Fa()
+  const {verify2FAOtp, loading: loadingVerify,error:errorAuth,success:successAuth,setError:setErrorAuth,setSuccess:setSuccessAuth} = useVerify2FAOtp()
+  const handleSetup2FA = async () => {
+  setOpen2FA(true)
+  setQrStep(1)
+
+  // Read the saved URI and secret from user
+  const savedUri = authUser?.user?.qr_code_uri
+  const savedSecret = authUser?.user?.otp_secret
+
+  if (!savedUri || !savedSecret) {
+    // Fetch new QR + secret from backend
+    const { uri: newUri, secret: newSecret } = await getQRCode()
+    setQrCode(newUri)
+    setSecret(newSecret)
+  } else {
+    // Use existing saved QR + secret
+    setQrCode(savedUri)
+    setSecret(savedSecret)
+  }
+}
+
+const handleDisable2FA = async () => {
+  await disable2Fa()
+}
+
+
+  const handleVerifyOtp = async () => {
+    await verify2FAOtp(code.join(""))
+  }
+
+  const [allChats,setAllChats] = useState([])
+
+  useEffect(() => {
+    const getChats = () => {
+      const user = JSON.parse(localStorage.getItem('user'))
+      let convs = user?.user?.conversations
+      let groups = user?.user?.groups
+
+      setAllChats([...convs,...groups])
+    }
+    getChats()
+  }, [authUser]);
+
+
+  
+  const [code, setCode] = useState(["", "", "", "", "", ""]);
+  
+
+      useEffect(() => {
+      if (errorAuth) {
+        setTimeout(() => {
+          setErrorAuth(null);
+        }, 3000);
+
+      }
+      if (successAuth) {
+        setTimeout(() => {
+          setSuccessAuth(false);
+          setOpen2FA(false)
+          setCode(["", "", "", "", "", ""]);
+        }, 3000);
+      }
+    },[errorAuth,successAuth])
+
+  const handleOtpChange = (index, value) => {
+    if (value.length <= 1) {
+      const newCode = [...code];
+      newCode[index] = value;
+      setCode(newCode);
+  
+      // If typed something, go forward
+      if (value && index < code.length - 1) {
+        const nextInput = document.getElementById(`otp-${index + 1}`);
+        nextInput?.focus();
+      }
     }
   };
+  
+  const handleOtpKeyDown = (index, e) => {
+    if (e.key === "Backspace" && !code[index]) {
+      if (index > 0) {
+        const prevInput = document.getElementById(`otp-${index - 1}`);
+        prevInput?.focus();
+  
+        // Clear previous value too
+        const newCode = [...code];
+        newCode[index - 1] = "";
+        setCode(newCode);
+      }
+    }
+  };
+  
+  const handleOtpPaste = (e) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData("text").trim();
+    if (!pasted) return;
+  
+    const digits = pasted.split("").slice(0, code.length); // take only up to code length
+    const newCode = [...code];
+    digits.forEach((digit, i) => {
+      newCode[i] = digit;
+      const input = document.getElementById(`otp-${i}`);
+      if (input) input.value = digit;
+    });
+  
+    setCode(newCode);
+  
+    // focus last filled input
+    const nextIndex = digits.length < code.length ? digits.length : code.length - 1;
+    const nextInput = document.getElementById(`otp-${nextIndex}`);
+    nextInput?.focus();
+  };
+
+
+  const [oldPassword,setOldPassword] = useState("")
+  const [newPassword,setNewPassword] = useState("")
+  const [confirmPassword,setConfirmPassword] = useState("")
+  const [googleOtp,setGoogleOtp] = useState("")
+
+  const {changePassword,error:pwdError,success:pwdSuccess,loading:pwdLoading,setError:setPwdError,setSuccess:setPwdSuccess} = useChangePassword()
+
+    
+
+      useEffect(() => {
+      if (pwdError) {
+        setTimeout(() => {
+          setPwdError(null);
+        }, 3000);
+
+      }
+      if (pwdSuccess) {
+        setTimeout(() => {
+          setPwdSuccess(false);
+          setOpenCPass(false)
+          setConfirmPassword("")  
+          setNewPassword("")
+          setOldPassword("")
+          setGoogleOtp("")
+          setCode(["", "", "", "", "", ""]);
+        }, 3000);
+      }
+    },[pwdError,pwdSuccess])
+
+
+  const handleChangePassword = async () => {
+    await changePassword(oldPassword,newPassword,confirmPassword,code.join(""))
+  } 
+
+  const [openChatExport, setOpenChatExport] = useState(false)
+
+
+  const {exportChat,error,loading,success,setError,setSuccess} = useExportChat()
+
+const exportHistory = async (config) => {
+  await exportChat(config)
+};
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding)
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+
+  const rawData = window.atob(base64);
+  const outputArray = new Uint8Array(rawData.length);
+
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
+
+const {saveSubscription} = useSaveSubscription()
+ async function registerForPush() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    console.error("Push notifications not supported");
+    return;
+  }
+
+  const reg = await navigator.serviceWorker.register("/sw.js");
+
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    console.log("Permission denied");
+    return;
+  }
+
+  const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY; 
+  const subscription = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+  });
+
+  await saveSubscription(subscription,'add')
+
+  console.log("User subscribed:", subscription);
+}
+
+ async function unRegisterForPush() {
+
+  const reg = await navigator.serviceWorker.getRegistration();
+    if (reg) {
+      const subscription = await reg.pushManager.getSubscription();
+      if (subscription) {
+        await subscription.unsubscribe();
+        console.log("User unsubscribed from push notifications");
+      }
+    }
+  await saveSubscription({},'remove')
+  console.log("User unsubscribed:", {});
+
+ }
+
+
+
+  
 
   const renderContent = () => {
     switch (activeSection) {
       case "profile":
         return (
-          <form onSubmit={handleSaveChanges} className="space-y-6">
+          <div className="space-y-6">
             <div className="flex items-center gap-4 mb-8">
               <div className="relative">
                 <Avatar  className="w-20 h-20">
@@ -116,9 +421,17 @@ const formatDateOfBirth = (date) => {
                 <h3 className="text-lg font-medium">Profile Photo</h3>
                 <p className="text-sm text-muted-foreground">Update your profile picture</p>
               </div>
+              <div>
+                  <Button variant='ghost' onClick={() =>{
+                     setUserData((prev) => ({...prev,profile_pic:'delete'}))
+                     setPhotoPreview('/images/placeholder.svg')
+                  }}>
+                      <Trash2 className={'w-5 h-5 text-destructive'}/>
+                  </Button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-6">
+            <form onSubmit={handleSaveChanges} className="grid grid-cols-2 gap-6">
               <div className="space-y-2">
                 <Label htmlFor="fullName">Full Name</Label>
                 <Input id="fullName" value={userData.fullname} onChange={(ev) => setUserData((prev) => ({...prev,fullname:ev.target.value}))} />
@@ -138,7 +451,7 @@ const formatDateOfBirth = (date) => {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="bio">Bio</Label>
-                <Input id="bio" placeholder="Video Editor" value={userData.profession} onChange={(ev) => setUserData((prev) => ({...prev,profession:ev.target.value}))} />
+                <Input id="bio" placeholder="Video Editor" value={userData.profession } onChange={(ev) => setUserData((prev) => ({...prev,profession:ev.target.value}))} />
               </div>
                  <div className="space-y-2">
                 <Label htmlFor="bio">Gender</Label>
@@ -156,12 +469,13 @@ const formatDateOfBirth = (date) => {
               </div>
 
 
-            </div>
+            </form>
 
 
 
-            <Button className="w-full">Save Changes</Button>
-          </form>
+           {!loadingInfo ?  <Button onClick={handleSaveChanges} className="w-full">Save Changes</Button> :
+                <Button className="w-full"><Loader2 className={'mr-1 w- h- animate-spin'}/> Saving Changes...</Button>}
+          </div>
         );
 
       case "notifications":
@@ -173,7 +487,10 @@ const formatDateOfBirth = (date) => {
                   <Label>Push Notifications</Label>
                   <p className="text-sm text-muted-foreground">Receive notifications for new messages</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch   
+                  checked={settings['pushNotifications']}
+                  onCheckedChange={(val) => updateSettingValue('pushNotifications', val)} 
+                />
               </div>
               
               <div className="flex items-center justify-between">
@@ -181,7 +498,10 @@ const formatDateOfBirth = (date) => {
                   <Label>Sound Notifications</Label>
                   <p className="text-sm text-muted-foreground">Play sound for new messages</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch   
+                  checked={settings['soundNotifications']}
+                  onCheckedChange={(val) => updateSettingValue('soundNotifications', val)} 
+                />
               </div>
               
               <div className="flex items-center justify-between">
@@ -189,7 +509,17 @@ const formatDateOfBirth = (date) => {
                   <Label>Desktop Notifications</Label>
                   <p className="text-sm text-muted-foreground">Show notifications on desktop</p>
                 </div>
-                <Switch />
+                <Switch   
+                  checked={settings['desktopNotifications']}
+                  onCheckedChange={(val) => {
+                    if (val) {
+                        registerForPush()
+                    }else{
+                       unRegisterForPush()
+                    }
+                    updateSettingValue('desktopNotifications', val)
+                  }} 
+                />
               </div>
 
               <div className="flex items-center justify-between">
@@ -197,7 +527,10 @@ const formatDateOfBirth = (date) => {
                   <Label>Message Preview</Label>
                   <p className="text-sm text-muted-foreground">Show message content in notifications</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch   
+                  checked={settings['messagePreview']}
+                  onCheckedChange={(val) => updateSettingValue('messagePreview', val)} 
+                />
               </div>
             </div>
           </div>
@@ -212,7 +545,10 @@ const formatDateOfBirth = (date) => {
                   <Label>Last Seen</Label>
                   <p className="text-sm text-muted-foreground">Show when you were last online</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch   
+                  checked={settings['lastSeen']}
+                  onCheckedChange={(val) => updateSettingValue('lastSeen', val)} 
+                />
               </div>
               
               <div className="flex items-center justify-between">
@@ -220,7 +556,10 @@ const formatDateOfBirth = (date) => {
                   <Label>Read Receipts</Label>
                   <p className="text-sm text-muted-foreground">Send read receipts</p>
                 </div>
-                <Switch defaultChecked />
+                <Switch   
+                  checked={settings['readReceipts']}
+                  onCheckedChange={(val) => updateSettingValue('readReceipts', val)} 
+                />
               </div>
               
               <div className="flex items-center justify-between">
@@ -228,7 +567,10 @@ const formatDateOfBirth = (date) => {
                   <Label>Profile Photo</Label>
                   <p className="text-sm text-muted-foreground">Who can see your profile photo</p>
                 </div>
-                <Select defaultValue="everyone">
+                <Select
+                  value={settings.profilePhotoVisibility}
+                  onValueChange={(val) => updateSettingValue("profilePhotoVisibility", val)}
+                >
                   <SelectTrigger className="w-32">
                     <SelectValue />
                   </SelectTrigger>
@@ -245,19 +587,24 @@ const formatDateOfBirth = (date) => {
                   <Label>Two-Factor Authentication</Label>
                   <p className="text-sm text-muted-foreground">Add extra security to your account</p>
                 </div>
-                <Button variant="outline" size="sm">Setup</Button>
+                {authUser?.user?.is_2fa_enabled ? (
+                  <Button variant="outline" size="sm" onClick={handleDisable2FA}>
+                    {loadingDisable ? <Loader2 className={'w-4 h-4 mr-2 animate-spin'}/> : 'Disable'}
+                  </Button>
+                ):(
+                  <Button variant="outline" size="sm" onClick={handleSetup2FA}>Setup</Button>
+                )}
               </div>
 
               <Separator />
 
               <div className="space-y-3">
-                <Button variant="outline" className="w-full justify-start">
+                <Button onClick={() => setOpenCPass(true)} variant="outline" className="w-full justify-start">
                   Change Password
                 </Button>
-                <Button variant="outline" className="w-full justify-start">
-                  Blocked Users
-                </Button>
-                <Button variant="outline" className="w-full justify-start">
+
+                <BlockedUsers/>
+                <Button variant="outline" onClick={() => setOpenChatExport(true)} className="w-full justify-start">
                   Export Chat History
                 </Button>
               </div>
@@ -268,64 +615,50 @@ const formatDateOfBirth = (date) => {
       case "appearance":
         return (
           <div className="space-y-6">
-            <div className="space-y-4">
-              <div>
-                <Label>Theme</Label>
-                <Select defaultValue="system">
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="light">
-                      <div className="flex items-center gap-2">
-                        <Sun className="w-4 h-4" />
-                        Light
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="dark">
-                      <div className="flex items-center gap-2">
-                        <Moon className="w-4 h-4" />
-                        Dark
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="system">System</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              
-              <div>
-                <Label>Font Size</Label>
-                <Select defaultValue="medium">
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="small">Small</SelectItem>
-                    <SelectItem value="medium">Medium</SelectItem>
-                    <SelectItem value="large">Large</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+            <div>
+              <Label>Theme</Label>
+              <Select
+                value={settings.theme}
+                onValueChange={(val) => updateSettingValue("theme", val)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="light"><Sun className="w-4 h-4 inline mr-2 -mt-1" /> Light</SelectItem>
+                  <SelectItem value="dark"><Moon className="w-4 h-4 inline mr-2 -mt-1" /> Dark</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
-              <div>
-                <Label>Chat Wallpaper</Label>
-                <div className="grid grid-cols-4 gap-2 mt-2">
-                  {[1, 2, 3, 4].map((i) => (
-                    <div key={i} className="aspect-square bg-muted rounded border-2 border-transparent hover:border-primary cursor-pointer" />
-                  ))}
-                </div>
-              </div>
+            <div>
+              <Label>Font Size</Label>
+              <Select
+                value={settings.fontSize}
+                onValueChange={(val) => updateSettingValue("fontSize", val)}
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="small">Small</SelectItem>
+                  <SelectItem value="medium">Medium</SelectItem>
+                  <SelectItem value="large">Large</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
         );
 
       case "language":
-        return (
-          <div className="space-y-6">
-            <div className="space-y-4">
+          return (
+            <div className="space-y-6">
               <div>
                 <Label>Language</Label>
-                <Select defaultValue="en">
+                <Select
+                  value={settings.language}
+                  onValueChange={(val) => updateSettingValue("language", val)}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -337,10 +670,13 @@ const formatDateOfBirth = (date) => {
                   </SelectContent>
                 </Select>
               </div>
-              
+
               <div>
                 <Label>Time Format</Label>
-                <Select defaultValue="12">
+                <Select
+                  value={settings.timeFormat}
+                  onValueChange={(val) => updateSettingValue("timeFormat", val)}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -351,9 +687,12 @@ const formatDateOfBirth = (date) => {
                 </Select>
               </div>
 
-              <div>
+               <div>
                 <Label>Date Format</Label>
-                <Select defaultValue="mm/dd/yyyy">
+                <Select   
+                  value={settings.dateFormat}
+                  onValueChange={(val) => updateSettingValue("dateFormat", val)}
+                >
                   <SelectTrigger className="w-full">
                     <SelectValue />
                   </SelectTrigger>
@@ -361,12 +700,13 @@ const formatDateOfBirth = (date) => {
                     <SelectItem value="mm/dd/yyyy">MM/DD/YYYY</SelectItem>
                     <SelectItem value="dd/mm/yyyy">DD/MM/YYYY</SelectItem>
                     <SelectItem value="yyyy-mm-dd">YYYY-MM-DD</SelectItem>
+                    <SelectItem value="day-month-year">Day Month Year</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
+
             </div>
-          </div>
-        );
+          );
 
       case "help":
         return (
@@ -388,7 +728,10 @@ const formatDateOfBirth = (date) => {
                 About ChatterBox
               </Button>
               <Separator />
-              <Button onClick={() => localStorage.removeItem('user')} variant="destructive" className="w-full">
+              <Button onClick={() => {
+                setAuthUser(null)
+                localStorage.removeItem('user')
+              }} variant="destructive" className="w-full">
                 <LogOut className="w-4 h-4 mr-2" />
                 Sign Out
               </Button>
@@ -402,16 +745,34 @@ const formatDateOfBirth = (date) => {
   };
 
   const {onlineUsers} = useSocketContext()
+  const [navSidebarOpen, setNavSidebarOpen] = useState(false);
+
 
   return (
     <div className="flex h-screen bg-background">
-      <NavigationSidebar />
+       {authUser && <section className={'h-screen relative'}>
+          <div className={`
+          ${navSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+          transition-transform duration-300 ease-in-out
+          xl:relative lg:relative md:fixed sm:fixed fixed  z-50 top-0 left-0 h-full  
+        `}>
+          <NavigationSidebar />
+        </div>
+        </section>}
+  
+        {authUser && navSidebarOpen && (
+          <div
+            className="fixed inset-0 bg-black/50 z-40 lg:hidden"
+            onClick={() => setNavSidebarOpen(false)}
+          />
+        )}
       {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
 
     {onlineUsers && onlineUsers.length > 0 &&  <div className="flex flex-1 overflow-hidden">
         {/* Settings Sidebar */}
         <div className="w-80 lg:w-80 md:w-72 sm:w-64 hidden sm:block bg-card border-r">
           <div className="p-4 lg:p-6 border-b">
+           
             <h1 className="text-lg lg:text-xl font-semibold">Settings</h1>
           </div>
           <ScrollArea className="h-[calc(100vh-81px)]">
@@ -439,8 +800,17 @@ const formatDateOfBirth = (date) => {
 
         {/* Mobile Settings Sidebar */}
         <div className="sm:hidden w-16 bg-card border-r">
-          <div className="p-2 border-b">
-            <h1 className="text-xs font-semibold text-center">⚙️</h1>
+          <div className="p-2 border-b flex items-center justify-center">
+            <h1 className="text-xs font-semibold text-center">
+                {authUser &&  <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                onClick={() => setNavSidebarOpen(!navSidebarOpen)}
+              >
+                <Menu className="w-5 h-5" />
+              </Button>}
+            </h1>
           </div>
           <ScrollArea className="h-[calc(100vh-81px)]">
             <div className="p-1">
@@ -479,6 +849,244 @@ const formatDateOfBirth = (date) => {
           </ScrollArea>
         </div>
       </div>}
+         <Dialog open={open2FA} onOpenChange={setOpen2FA}>
+      <DialogContent className="max-w-md w-full rounded-2xl p-6 sm:p-8">
+        <DialogHeader>
+          <DialogTitle className="text-xl sm:text-2xl font-bold text-center">
+            Two-Factor Authentication
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Step 1: Show QR Code */}
+        {qrStep === 1 && (
+          <div className="space-y-6 text-center">
+            <p className="text-muted-foreground">
+              Scan this QR code with <span className="font-medium">Google Authenticator</span>
+            </p>
+
+            
+              <div className="mx-auto w-48 h-48 p-3 bg-white rounded-xl shadow-md border flex items-center justify-center">
+                <QRCodeCanvas value={authUser?.user?.qr_code_uri} size={160} />
+              </div>
+            
+
+            <div className="bg-muted text-xs p-2 rounded-lg break-all font-mono">
+              Secret: {authUser?.user?.otp_secret}
+            </div>
+
+            <DialogFooter className="justify-center">
+              <Button size="lg" onClick={() => setQrStep(2)} className="w-full sm:w-auto">
+                Next
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* Step 2: Enter OTP */}
+        {qrStep === 2 && (
+          <div className="space-y-6 text-center">
+            <p className="text-muted-foreground">
+              Enter the <span className="font-medium">6-digit code</span> from your Authenticator app
+            </p>
+
+            <div className="flex gap-2 justify-between">
+              {code?.map((digit, index) => (
+                <input
+                  key={index}
+                  id={`otp-${index}`}
+                  type="text"
+                  value={digit}
+                  onPaste={index === 0 ? handleOtpPaste : undefined} 
+                  onChange={(e) => handleOtpChange(index, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                  className="w-[50px] h-[50px] bg-background border border-foreground rounded-md text-center text-foreground font-bold"
+                  maxLength={1}
+                />
+              ))}
+            </div>
+
+                {errorAuth && (
+                  <AlertMessage
+                    className="mb-3 "
+                    variant="error"
+                    size="lg"
+                    message={errorAuth}
+                  />
+                )}
+
+                {successAuth && (
+                  <AlertMessage
+                    className="mb-3"
+                    variant="success"
+                    size="lg"
+                    message={'2FA setup successful!'}
+                  />
+                )}
+
+               
+
+             
+
+            <DialogFooter className="flex justify-between gap-3">
+              <Button
+                variant="secondary"
+                onClick={() => setQrStep(1)}
+                className="w-full sm:w-auto"
+              >
+                Back
+              </Button>
+              <Button
+                onClick={handleVerifyOtp}
+                disabled={loadingVerify}
+                className="w-full sm:w-auto"
+              >
+                {loadingVerify ? (
+                  <Loader2 className="animate-spin mr-2 h-4 w-4" />
+                ) : (
+                  "Verify"
+                )}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+
+      <Dialog open={openCPass} onOpenChange={setOpenCPass}>
+      <DialogContent className="max-w-md w-full rounded-2xl p-6 sm:p-8">
+        <DialogHeader>
+          <DialogTitle className="text-xl sm:text-2xl font-bold text-center">
+            Change Password
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Step 1: Show QR Code */}
+        {changeStep === 1 && (
+          <div className="space-y-6 text-center">
+             <div className="space-y-4 max-w-xl">
+                {authUser?.user?.login_type !== 'SOCIAL_AUTH' &&  <div>
+                  <label className="text-foreground text-sm font-bold block mb-1 text-left">Old password</label>
+                  <input 
+              tabIndex={-1}  
+                   type="password" value={oldPassword} onChange={(e) => setOldPassword(e.target.value)} className="w-full h-[44px] bg-foreground/[0.03] border border-foreground rounded-md px-3 text-foreground" />
+                </div>}
+                <div>
+                  <label className="text-foreground text-sm font-bold block mb-1 text-left">New password</label>
+                  <input 
+              tabIndex={-1}  
+                   type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className="w-full h-[44px] bg-foreground/[0.03] border border-foreground rounded-md px-3 text-foreground" />
+                </div>
+                <div>
+                  <label className="text-foreground text-sm font-bold block mb-1 text-left">Confirm new password</label>
+                  <input 
+              tabIndex={-1}  
+                   type="password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className="w-full h-[44px] bg-foreground/[0.03] border border-foreground rounded-md px-3 text-foreground" />
+                </div>
+              </div>
+            <DialogFooter className="justify-center">
+              <Button size="lg" onClick={() => setChangeStep(2)} disabled={(authUser?.user?.login_type !== 'SOCIAL_AUTH' && !oldPassword) || !newPassword || !confirmPassword} className="w-full sm:w-auto">
+                Next
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+
+        {/* Step 2: Enter OTP */}
+        {changeStep === 2 && (
+          <div className="space-y-6 text-center">
+            <p className="text-muted-foreground">
+              Enter the <span className="font-medium">6-digit code</span> from your Authenticator app
+            </p>
+
+            <div className="flex gap-2 justify-between">
+              {code?.map((digit, index) => (
+                <input
+                  key={index}
+                  id={`otp-${index}`}
+                  type="text"
+                  value={digit}
+                  onPaste={index === 0 ? handleOtpPaste : undefined} 
+                  onChange={(e) => handleOtpChange(index, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                  className="w-[50px] h-[50px] bg-background border border-foreground rounded-md text-center text-foreground font-bold"
+                  maxLength={1}
+                />
+              ))}
+            </div>
+
+                {pwdError && (
+                  <AlertMessage
+                    className="mb-3 "
+                    variant="error"
+                    size="lg"
+                    message={pwdError}
+                  />
+                )}
+
+                {pwdSuccess && (
+                  <AlertMessage
+                    className="mb-3 "
+                    variant="success"
+                    size="lg"
+                    message={'Password changed successfully!'}
+                  />
+                )}
+
+               
+
+             
+
+            <DialogFooter className="flex justify-between gap-3">
+              <Button
+                variant="secondary"
+                onClick={() => setChangeStep(1)}
+                className="w-full sm:w-auto"
+              >
+                Back
+              </Button>
+              <Button
+                onClick={handleChangePassword}
+                disabled={pwdLoading}
+                className="w-full sm:w-auto"
+              >
+                {pwdLoading ? (
+                  <Loader2 className="animate-spin mr-2 h-4 w-4" />
+                ) : (
+                  "Change"
+                )}
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+
+        <Dialog open={openChatExport} onOpenChange={setOpenChatExport}>
+            
+            <DialogContent className="max-w-[90%] h-[90%] flex flex-col">
+            <DialogHeader className="h-[5%] flex-shrink-0">
+              <DialogTitle>Chats and Groups</DialogTitle>
+            </DialogHeader>
+
+            <ScrollArea className="flex-1">
+              <div className="p-0 xl:p-4 lg:p-4 md:p-4 sm:p-4 space-y-2">
+                {allChats?.map((chat) => (
+                  <GroupAndChatDisplay
+                    key={chat.id}
+                    exportChat={exportHistory}
+                    selectedItems={[]}
+                    isFromSettings={true}
+                    handleChatToggle={() => {}}
+                    group={chat.admin ? chat : null}
+                    conversation={!chat.admin ? chat : null}
+                  />
+                ))}
+              </div>
+            </ScrollArea>
+          </DialogContent>
+
+        </Dialog>
+
     </div>
   );
 }

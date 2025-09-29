@@ -21,9 +21,7 @@ function ForgotPassword() {
             {/* Left Side - Branding (Hidden on mobile) */}
             <div className="hidden lg:flex flex-1 items-center justify-center p-12">
                 <div className="max-w-lg text-center">
-                    <div className="inline-flex items-center justify-center w-24 h-24 bg-primary rounded-3xl mb-8">
-                        <MessageCircle className="w-12 h-12 text-primary-foreground"/>
-                    </div>
+                    <img src={'/images/icon.svg'} className={'w-16 h-16 inline-flex items-center justify-center mb-4'}/>
                     <h1 className="text-4xl font-bold text-foreground mb-4">ChatterBox</h1>
                     <p className="text-xl text-muted-foreground mb-8">Connect, Chat, Collaborate</p>
                     <div className="space-y-4 text-muted-foreground">

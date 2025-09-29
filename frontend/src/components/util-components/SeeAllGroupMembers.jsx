@@ -57,7 +57,7 @@ function SeeAllGroupMembers({members}) {
                     See All
                 </Button>
             </DialogTrigger>
-            <DialogContent className="max-w-[90%] h-[90%]">
+            <DialogContent className="max-w-[100%] xl:max-w-[90%] lg:max-w-[90%] md:max-w-[90%] sm:max-w-[90%] h-[90%]">
                 <VisuallyHidden>
                     <DialogHeader className={'!h-[5%]'}>
                         <DialogTitle>Group Members</DialogTitle>
@@ -66,7 +66,7 @@ function SeeAllGroupMembers({members}) {
 
                 <ScrollArea className="flex-1  !h-[95%] ">
                     <div className={'w-full h-fit flex items-center justify-between px-4 pt-4 '}>
-                        <h2 className={'text-black text-[17px] font-bold'}>Group members</h2>
+                        <h2 className={'text-foreground text-[17px] font-bold'}>Group members</h2>
                         {selectedMembers.length > 0 && <h2 className={'text-[16px] text-foreground '}>{selectedMembers.length} selected members</h2>}
                     </div>
                     <div className="p-4 space-y-2 h-[85%] overflow-y-auto">

@@ -4,12 +4,13 @@ import { Button } from "@/components/ui/button.jsx";
 import { Input } from "@/components/ui/input.jsx";
 import { Label } from "@/components/ui/label.jsx";
 import { Checkbox } from "@/components/ui/checkbox.jsx";
-import {Eye, EyeOff, Mail, Lock, MessageCircle, Loader2} from "lucide-react";
+import {Eye, EyeOff, Mail, Lock, MessageCircle, Loader2, Cylinder} from "lucide-react";
 import {useGoogleLogin} from "@react-oauth/google";
 import useSendVerificationLink from '@/hooks/AUTH/useSendVerificationLink.jsx';
 import  useLoginGoogle from "@/hooks/AUTH/useLoginGoogle.jsx";
 import useLogin from "@/hooks/AUTH/useLogin.jsx";
 import {AlertMessage} from "@/components/ui/alert-message.jsx";
+import useVerifyDevice from "../../hooks/AUTH/useVerifyDevice";
 
 function Login() {
   const [show,setShow] = useState(false)
@@ -20,14 +21,14 @@ function Login() {
     password: ""
   })
 
-  const {loginGoogle,errorG,loadingG,successG,setErrorG} = useLoginGoogle()
+  const {loginGoogle,errorG,loadingG,successG,setErrorG,data:dataGoogle} = useLoginGoogle()
 
   const handleGoogleSuccess =  async (credentialResponse) => {
     const  token = credentialResponse.access_token;
     await loginGoogle(token)
   }
 
-  const {login,error,loading,success,setError} = useLogin()
+  const {login,error,loading,success,setError,data} = useLogin()
 
   const {sendLink,loadingV,success:successV,error:errorV,setSuccessV} = useSendVerificationLink()
 
@@ -49,6 +50,10 @@ function Login() {
     flow: 'implicit', // This is important for the newer flow
   });
 
+
+  const {verifyDevice,error:errorDevice,loading:loadingDevice,success:successDevice,setError:setErrorDevice,setSuccess:setSuccessDevice} = useVerifyDevice()
+  const [showVerify,setShowVerify] = useState(false)
+
   useEffect(() => {
     if (error.includes('Verified')){
       setShow(true)
@@ -63,7 +68,88 @@ function Login() {
       },3000)
     }
 
-  }, [error,successV]);
+    if(error.includes('Unrecognized') || errorG.includes('Unrecognized')){
+      setTimeout(() => {
+        setShowVerify(true)
+        setError('');
+        setErrorG('')
+      },3000)
+    }
+     if (errorDevice){
+      setTimeout(() => {
+        setErrorDevice("")
+      },3000)
+    }
+     if (successDevice){
+      setTimeout(() => {
+        setShowVerify(false)
+        setSuccessDevice("")
+      },3000)
+    }
+
+  }, [error,successV,errorG,errorDevice,successDevice]);
+
+  useEffect(() => {
+    console.log(data,dataGoogle,58)
+  },[data,dataGoogle])
+
+   const [code, setCode] = useState(["", "", "", "", "", ""]);
+  
+  const handleVerifyDevice =async () => {
+    const currData = JSON.stringify(data) == '{}' ?  dataGoogle:data
+    console.log(currData,85)
+    await verifyDevice(code.join(""),currData.userId,currData.deviceFull)
+  }  
+
+     
+  const handleOtpChange = (index, value) => {
+    if (value.length <= 1) {
+      const newCode = [...code];
+      newCode[index] = value;
+      setCode(newCode);
+  
+      // If typed something, go forward
+      if (value && index < code.length - 1) {
+        const nextInput = document.getElementById(`otp-${index + 1}`);
+        nextInput?.focus();
+      }
+    }
+  };
+  
+  const handleOtpKeyDown = (index, e) => {
+    if (e.key === "Backspace" && !code[index]) {
+      if (index > 0) {
+        const prevInput = document.getElementById(`otp-${index - 1}`);
+        prevInput?.focus();
+  
+        // Clear previous value too
+        const newCode = [...code];
+        newCode[index - 1] = "";
+        setCode(newCode);
+      }
+    }
+  };
+  
+  const handleOtpPaste = (e) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData("text").trim();
+    if (!pasted) return;
+  
+    const digits = pasted.split("").slice(0, code.length); // take only up to code length
+    const newCode = [...code];
+    digits.forEach((digit, i) => {
+      newCode[i] = digit;
+      const input = document.getElementById(`otp-${i}`);
+      if (input) input.value = digit;
+    });
+  
+    setCode(newCode);
+  
+    // focus last filled input
+    const nextIndex = digits.length < code.length ? digits.length : code.length - 1;
+    const nextInput = document.getElementById(`otp-${nextIndex}`);
+    nextInput?.focus();
+  };
 
 
   return (
@@ -71,9 +157,8 @@ function Login() {
       {/* Left Side - Branding (Hidden on mobile) */}
       <div className="hidden lg:flex flex-1 items-center justify-center p-12">
         <div className="max-w-lg text-center">
-          <div className="inline-flex items-center justify-center w-24 h-24 bg-primary rounded-3xl mb-8">
-            <MessageCircle className="w-12 h-12 text-primary-foreground" />
-          </div>
+          <img src={'/images/icon.svg'} className={'w-16 h-16 inline-flex items-center justify-center mb-4'}/>
+
           <h1 className="text-4xl font-bold text-foreground mb-4">ChatterBox</h1>
           <p className="text-xl text-muted-foreground mb-8">Connect, Chat, Collaborate</p>
           <div className="space-y-4 text-muted-foreground">
@@ -102,7 +187,7 @@ function Login() {
           </div>
 
           {/* Login Form */}
-          <div className="bg-card/80 backdrop-blur-sm rounded-2xl p-6 lg:p-8 shadow-lg border">
+         {!showVerify ?  <div className="bg-card/80 backdrop-blur-sm rounded-2xl p-6 lg:p-8 shadow-lg border">
             <form className="space-y-6">
               <div className="space-y-2">
                 <Label htmlFor="email">Email Address</Label>
@@ -233,6 +318,68 @@ function Login() {
               </p>
             </div>
           </div>
+          :
+              <form className="bg-card/80 backdrop-blur-sm rounded-2xl p-6 lg:p-8 shadow-lg border">
+                <div className="text-center mb-8">
+                  <div
+                      className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-full mb-4">
+                      <Lock className="h-8 w-8 text-primary"/>
+                  </div>
+                  <h1 className="text-2xl font-bold text-foreground mb-2">Verify your device</h1>
+              </div>
+              <p className="text-muted-foreground mb-4">
+                  Enter the <span className="font-medium">6-digit code</span> from your Authenticator app
+              </p>
+  
+              <div className="flex gap-2 justify-between">
+                  {code?.map((digit, index) => (
+                  <input
+                      key={index}
+                      id={`otp-${index}`}
+                      type="text"
+                      value={digit}
+                      onPaste={index === 0 ? handleOtpPaste : undefined} 
+                      onChange={(e) => handleOtpChange(index, e.target.value)}
+                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
+                      className="w-[50px] h-[50px] bg-background border border-foreground rounded-md text-center text-foreground font-bold"
+                      maxLength={1}
+                  />
+                  ))}
+              </div>
+  
+                  {errorDevice && (
+                      <AlertMessage
+                      className="my-3 "
+                      variant="error"
+                      size="lg"
+                      message={errorDevice}
+                      />
+                  )}
+  
+                  {successDevice && (
+                      <AlertMessage
+                      className="mb-3 "
+                      variant="success"
+                      size="lg"
+                      message={successDevice}
+                      />
+                  )}
+
+              <div className="w-full ">
+                  <Button
+                  onClick={handleVerifyDevice}
+                  disabled={loadingDevice}
+                  className="w-full mt-3"
+                  >
+                  {loadingDevice ? (
+                      <Loader2 className="animate-spin mr-2 h-4 w-4" />
+                  ) : (
+                      "Log In"
+                  )}
+                  </Button>
+              </div>
+              </form>
+              }
         </div>
       </div>
     </div>

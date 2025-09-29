@@ -4,7 +4,7 @@ const FullScreenLoader = ({ className, ...props }) => {
   return (
     <div
       className={cn(
-        " flex-1  bg-gradient-to-br from-background via-background/98 to-background/95 backdrop-blur-sm",
+        " w-screen h-screen z-[9999999] fixed top-0 left-0  bg-gradient-to-br from-background via-background/98 to-background/95 backdrop-blur-sm",
         "flex flex-col items-center space-y-[30px] justify-center overflow-hidden",
         className
       )}

@@ -319,7 +319,7 @@ function MessageInput() {
             )}
 
             <div className="flex items-center gap-2 bg-muted rounded-full px-4 py-2">
-                <div className="flex items-center gap-2">
+                {!startedRecording && <div className="flex items-center gap-2">
                     <input
                         type="file"
                         multiple
@@ -334,6 +334,7 @@ function MessageInput() {
                         </label>
                     </Button>
                 </div>
+                }
 
                 {!startedRecording ? (
                     <Input
@@ -346,7 +347,7 @@ function MessageInput() {
                             }
                             setMessageText(e.target.value);
                         }}
-                        className="flex-1 border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0"
+                        className="flex-1 border-0 placeholder:text-[14px] bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0"
                     />
                 ) : (
                     <div className="flex-1 flex items-center justify-center">
@@ -444,7 +445,7 @@ function MessageInput() {
                         onClick={() => setShowEmojiPicker(!showEmojiPicker)}
                         variant="ghost"
                         size="icon"
-                        className="hover:bg-muted"
+                        className="hover:bg-muted xl:block lg:block md:block sm:block hidden"
                     >
                         <Smile className="w-5 h-5" />
                     </Button>

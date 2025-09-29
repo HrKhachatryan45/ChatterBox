@@ -74,7 +74,7 @@ function CreateGroupDialog() {
           <Plus className="w-4 h-4" />
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" autoFocus={false} >
         <DialogHeader>
           <DialogTitle>Create New Group</DialogTitle>
         </DialogHeader>
@@ -82,6 +82,7 @@ function CreateGroupDialog() {
           <div className="space-y-2">
             <Label htmlFor="groupName">Group Name</Label>
             <Input
+              tabIndex={-1}  
               id="groupName"
               placeholder="Enter group name"
               value={groupName}

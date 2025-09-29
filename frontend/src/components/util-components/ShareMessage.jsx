@@ -86,6 +86,7 @@ function ShareMessage({message_ids,media_ids,variant = 'default',setSelectedData
                     <div className="space-y-2">
                         <Label htmlFor="groupName">Search For Chats</Label>
                         <Input
+                            tabIndex={-1}
                             id="groupName"
                             placeholder="Search for users"
                             value={query}

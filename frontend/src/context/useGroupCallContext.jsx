@@ -37,6 +37,7 @@ export const GroupCallContextProvider = ({ children }) => {
     const [pendingOffer, setPendingOffer] = useState(null);
 
 
+
     const getDevices = async () => {
         try {
             const mediaDevices = await navigator.mediaDevices.enumerateDevices();
@@ -316,7 +317,7 @@ export const GroupCallContextProvider = ({ children }) => {
                 'group_id':callState.groupId,
                 'members': activeUsers,
                 'type':type,
-                'duration':sessionStorage.getItem('callDGroup')
+                'duration':localStorage.getItem('callDGroup')
             }))
          setCallState({
                 callType: '',
@@ -326,7 +327,7 @@ export const GroupCallContextProvider = ({ children }) => {
                 members: [],
                 connectedUsers: []
             });
-            sessionStorage.removeItem('callDGroup')
+            localStorage.removeItem('callDGroup')
         }
     };
 
@@ -472,7 +473,7 @@ export const GroupCallContextProvider = ({ children }) => {
                         members: [],
                         connectedUsers: []
                     });
-                    navigate(`/group/${message.data.group_id}`);
+                    // navigate(`/group/${message.data.group_id}`);
                     break;
 
                 case 'callError':
@@ -504,11 +505,66 @@ export const GroupCallContextProvider = ({ children }) => {
         }
     };
 
+
     useEffect(() => {
         if (!socket) return;
         socket.addEventListener('message', handleSocketMessage);
         return () => socket.removeEventListener('message', handleSocketMessage);
     }, [socket, callState]);
+
+
+useEffect(() => {
+  let intervalId;
+
+  switch (callState.callType) {
+    case "incoming": {
+      const audio = document.getElementById(
+        "incoming-audio-player"
+      ) ;
+      if (audio) {
+        audio.currentTime = 0;
+        audio.loop = true; // loop until stopped
+        audio.play().catch((err) => console.log("Play blocked", err));
+      }
+      break;
+    }
+    case "outgoing": {
+      const audioO = document.getElementById(
+        "outgoing-audio-player"
+      );
+      if (audioO) {
+        audioO.currentTime = 0;
+        audioO.loop = true;
+        audioO.play().catch((err) => console.log("Play blocked", err));
+      }
+      break;
+    }
+    default:
+      break;
+  }
+
+  return () => {
+    // cleanup: stop both audios when callType changes or effect unmounts
+    const incoming = document.getElementById(
+      "incoming-audio-player"
+    );
+    const outgoing = document.getElementById(
+      "outgoing-audio-player"
+    );
+
+    if (incoming) {
+      incoming.pause();
+      incoming.currentTime = 0;
+    }
+    if (outgoing) {
+      outgoing.pause();
+      outgoing.currentTime = 0;
+    }
+
+    if (intervalId) clearInterval(intervalId);
+  };
+}, [callState.callType]);
+
 
     useEffect(() => {
         const processBufferedCandidates = async () => {

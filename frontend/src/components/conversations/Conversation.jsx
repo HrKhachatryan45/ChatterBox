@@ -3,6 +3,7 @@ import {Avatar, AvatarFallback, AvatarImage} from "../ui/avatar.jsx";
 import {Badge} from "../ui/badge.jsx";
 import {useNavigate} from "react-router-dom";
 import {useSocketContext} from "../../context/useSocketContext.jsx";
+import { useCallback } from 'react';
 import {
     Archive,
     ArchiveRestore,
@@ -46,6 +47,7 @@ function Conversation({conversation,setLeftSidebarOpen}) {
         const days = Math.floor(timeDifference / 86400000); // Convert to days
 
         // Format time difference based on its magnitude
+     
         if (days > 0) {
             userLastActive = `${days} day(s) ago`;
         } else if (hours > 0) {
@@ -55,7 +57,12 @@ function Conversation({conversation,setLeftSidebarOpen}) {
         } else {
             userLastActive = 'Just now'; // If less than a minute ago
         }
+          
     }
+
+     if(onlineUsers.includes(user.id) && (!(user?.settings?.lastSeen ?? true))){
+            userLastActive = 'Recently'
+        }
 
     const [lastMessage,setLastMessage] = useState("")
 
@@ -192,7 +199,47 @@ function Conversation({conversation,setLeftSidebarOpen}) {
         await deleteConversation(conversation.id)
     }
 
+    
+  const everyone_ids = useCallback(() => {
+    if (!authUser?.user) return [];
+  
+    return [
+      ...(authUser.user.friends || []),
+      ...(authUser.user.conversations
+        ?.map(c =>
+          c.participants?.filter(ptc => ptc?.id !== authUser.user.id)
+        )
+        .flat() || []),
+      ...(authUser.user.groups
+        ?.map(g =>
+          g.members?.filter(mem => mem?.id !== authUser.user.id)
+        )
+        .flat() || []),
+    ]
+      .map(u => u.id)                      // extract ids
+      .filter(Boolean)                     // remove null/undefined
+      .filter((v, i, arr) => arr.indexOf(v) === i); // deduplicate
+  }, [authUser?.user]);
+  
 
+    const getShowingStatus = (user) => {
+      const contacts = everyone_ids()
+      if(!user?.settings?.profilePhotoVisibility){
+        return true
+      }
+      switch(user?.settings?.profilePhotoVisibility){
+          case 'everyone':
+              return true
+          case 'contacts':
+            return contacts.includes(user.id) 
+          case 'nobody':
+            return false
+      } 
+      }
+  
+
+
+    
 
 
     return (
@@ -207,15 +254,21 @@ function Conversation({conversation,setLeftSidebarOpen}) {
             <div className="flex items-start gap-3">
                 <div className="relative">
                     <Avatar className="w-12 h-12">
-                        <AvatarImage src={user.profile_pic}/>
+                        <AvatarImage src={getShowingStatus(user)?user.profile_pic:null}/>
                         <AvatarFallback className="bg-white/20 text-white font-medium">
                             {user.fullname.charAt(0)}
                         </AvatarFallback>
                     </Avatar>
-                    {onlineUsers.includes(user.id) && (
+                    {onlineUsers.includes(user.id) && (user?.settings?.lastSeen ?? true) && (
                         <div
                             className="absolute -bottom-1 -right-1 w-4 h-4 bg-chat-online rounded-full border-2 border-chat-sidebar"></div>
                     )}
+                    {onlineUsers.includes(user.id) && (!(user?.settings?.lastSeen ?? true)) && (
+                    <div
+                        className="absolute -bottom-1 -right-1 w-4 h-4 bg-muted rounded-full border-2 border-chat-sidebar"
+                    ></div>
+                    )}
+
                     {!onlineUsers.includes(user.id) && (
                         <div
                             className="absolute -bottom-1 -right-1 w-4 h-4 bg-muted rounded-full border-2 border-chat-sidebar"></div>
@@ -225,7 +278,7 @@ function Conversation({conversation,setLeftSidebarOpen}) {
                 <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between mb-1 ">
                         <h3 className="text-white font-medium truncate relative flex items-center">
-                            {user.fullname.length > 17 ?user.fullname.slice(0,14) + '...':user.fullname}
+                            {user.fullname.length > 12 ?user.fullname.slice(0,10) + '...':user.fullname}
                             {conversation.is_pinned.includes(authUser.user.id) && <Pin className={'w-4 h-4 ml-2 rotate-45'}/>}
                         </h3>
                       <div className="flex items-center gap-2">
@@ -251,13 +304,13 @@ function Conversation({conversation,setLeftSidebarOpen}) {
                                 <Button
                                     variant="ghost"
                                     size="sm"
-                                    className={`hover:text-blue-500 top-1 z-10 h-6 w-6 p-0 opacity-0 group-hover:opacity-100 transition-opacity bg-transparent backdrop-blur-sm hover:bg-muted  border text-white`}
+                                    className={`hover:text-blue-500 top-1 z-10 h-6 w-6 p-0 opacity-100 transition-opacity bg-transparent backdrop-blur-sm hover:bg-muted  border text-white`}
                                 >
                                     <MoreVertical className="h-3 w-3" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent
-                                   className="w-40 bg-background/95 backdrop-blur-sm border absolute left-0 shadow-lg rounded-xl p-1"
+                                   className="w-40 bg-background/95 backdrop-blur-sm border absolute xl:left-0 lg:left-0 md:left-0 sm:right-0 right-0  shadow-lg rounded-xl p-1"
                                    sideOffset={4}
                             >
                                 {conversation.is_pinned.includes(authUser.user.id) ? <DropdownMenuItem
@@ -308,7 +361,7 @@ function Conversation({conversation,setLeftSidebarOpen}) {
                                     className="cursor-pointerhover:bg-destructive/10 focus:bg-destructive/10 rounded-lg mx-1 my-0.5 transition-colors"
                                 >
                                             <Trash2 className="mr-3 h-4 w-4 text-destructive" />
-                                            <span className="font-medium text-black">Delete chat</span>
+                                            <span className="font-medium cursor-pointer">Delete chat</span>
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
