@@ -26,6 +26,7 @@ class User(models.Model):
     qr_code_uri = models.CharField(max_length=500, null=True, blank=True)
     devices = models.JSONField(default=list)
     is_2fa_enabled = models.BooleanField(default=False)
+    cloudinary_id = models.CharField(max_length=255, null=True, blank=True)
 
     def get_email_field_name(self):
         return 'email'
@@ -37,6 +38,7 @@ class Conversation(models.Model):
     wallpaper = models.FileField(upload_to='conv_wallpaper/',storage=MediaCloudinaryStorage(),default='')
     wallpaper_gradient = models.CharField(max_length=100,null=True,default='')
     is_pinned = models.JSONField(default=list, blank=True)
+    cloudinary_id = models.CharField(max_length=255, null=True, blank=True)
     is_archived = models.JSONField(default=list, blank=True)
 
 class Message(models.Model):
@@ -64,6 +66,7 @@ class MessageMedia(models.Model):
     messageId = models.UUIDField(editable=False)
     reactions = ManyToManyField(User, through='Reaction', related_name='reactMed', blank=True)
     media_type = models.CharField(max_length=10, choices=MEDIA_TYPES)
+    cloudinary_id = models.CharField(max_length=255, null=True, blank=True)
     media_name = models.CharField(max_length=100, blank=True,null=True)
     is_read = models.DateTimeField(null=True,blank=True)
     media_file = models.FileField(upload_to='message_media/', storage=MediaCloudinaryStorage())
@@ -79,16 +82,18 @@ class Reaction(models.Model):
 
 class Group(models.Model):
 
-     id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
-     name = models.CharField(max_length=50,null=False)
-     image = models.FileField(upload_to='group_iamges/', storage=MediaCloudinaryStorage(),default='')
-     wallpaper = models.FileField(upload_to='group_wallpaper/', storage=MediaCloudinaryStorage(),default='')
-     wallpaper_gradient = models.CharField(max_length=100, null=True, default='')
-     members = models.ManyToManyField(User, related_name='groupMembers', blank=True)
-     admin = models.ForeignKey(User,on_delete=models.CASCADE,related_name='groupAdmin')
-     created_at = models.DateTimeField(auto_now_add=True)
-     is_pinned = models.JSONField(default=list,blank=True)
-     is_archived = models.JSONField(default=list,blank=True)
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    name = models.CharField(max_length=50,null=False)
+    image = models.FileField(upload_to='group_iamges/', storage=MediaCloudinaryStorage(),default='')
+    wallpaper = models.FileField(upload_to='group_wallpaper/', storage=MediaCloudinaryStorage(),default='')
+    wallpaper_gradient = models.CharField(max_length=100, null=True, default='')
+    cloudinary_id_image = models.CharField(max_length=255, null=True, blank=True)
+    cloudinary_id_wall = models.CharField(max_length=255, null=True, blank=True)
+    members = models.ManyToManyField(User, related_name='groupMembers', blank=True)
+    admin = models.ForeignKey(User,on_delete=models.CASCADE,related_name='groupAdmin')
+    created_at = models.DateTimeField(auto_now_add=True)
+    is_pinned = models.JSONField(default=list,blank=True)
+    is_archived = models.JSONField(default=list,blank=True)
 
 class Notification(models.Model):
     id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)

@@ -154,13 +154,14 @@ function Conversation({conversation,setLeftSidebarOpen}) {
     const [unreadMessages, setUnreadMessages] = useState(0);
     useEffect(() => {
         let unread = 0;
-        convMessages.forEach((message) => {
-           if(message.sender.id == user.id && message.receiver.id == authUser.user.id){
-               if (!message.is_read){
+        authUser?.user?.conv_messages?.forEach((message) => {
+            console.log(message.is_read,'yt')
+           if(message.sender.id == user.id && message.receiver.id === user.id){
+               if (message.is_read === '' || !message.is_read){
                    unread += 1
                }
                message?.media?.forEach(media => {
-                   if(!media.is_read){
+                   if(media.is_read === '' && !media.is_read){
                        unread += 1
                    }
                })

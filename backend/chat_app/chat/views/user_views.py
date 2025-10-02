@@ -1,4 +1,5 @@
 from django.db.models.functions import Lower
+import cloudinary.uploader
 import asyncio
 from django.conf import settings
 from pywebpush import webpush
@@ -139,7 +140,8 @@ def sendMessage(request):
                     messageId=message.id,
                     media_type=media_type[:-1],  # singular: photo, video, audio, file
                     media_file=uploaded['secure_url'],
-                    media_name=f.name
+                    media_name=f.name,
+                    cloudinary_id=uploaded['public_id']
                 )
 
     sender = toJson(sender, sender)
@@ -1042,6 +1044,7 @@ def deleteMessages(request):
         return JsonResponse({'error': 'Invalid JSON'}, status=400)
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
+
 def deleteMedia(request,messageId,mediaId):
     senderId = request.user.id
     if request.method == 'DELETE':
@@ -1056,11 +1059,22 @@ def deleteMedia(request,messageId,mediaId):
         except MessageMedia.DoesNotExist:
             return JsonResponse({'error': 'Media not found'}, status=404)
 
+        resource_type = media.media_type  
+        if resource_type == 'photo':
+            resource_type = 'image'
+        if resource_type == 'video':
+            resource_type = 'video'
+        elif resource_type == 'file' or resource_type == 'audio':
+            resource_type = 'raw'
+
+        if media.cloudinary_id:
+            cloudinary.uploader.destroy(media.cloudinary_id, resource_type=resource_type)
+
         media.delete()
 
         if message.receiver.id:
             try:
-                receiver = User.objects.get(id=uuid.UUID(message.receiver.id))
+                receiver = User.objects.get(id=uuid.UUID(str(message.receiver.id)))
             except User.DoesNotExist:
                 return JsonResponse({'error': 'Receiver not found'}, status=404)
 
@@ -1070,7 +1084,7 @@ def deleteMedia(request,messageId,mediaId):
             except Group.DoesNotExist:
                 return JsonResponse({'error': 'Group not found'}, status=404)
 
-        media = MessageMedia.objects.filter(messageId=uuid.UUID(message.id))
+        media = MessageMedia.objects.filter(messageId=uuid.UUID(str(message.id)))
 
         if (not media or len(media) == 0) and not message.message:
             if message.receiver.id:
@@ -1993,23 +2007,37 @@ def editGroup(request,groupId):
 
         if remWall and remWall == 'remove':
             group.wallpaper = None
+            if group.cloudinary_id_wall:
+                cloudinary.uploader.destroy(group.cloudinary_id_wall,resource_type='image')
 
 
         if remImg and remImg == 'remove':
             group.image = None
+            if group.cloudinary_id_image:
+                cloudinary.uploader.destroy(group.cloudinary_id_iamge,resource_type='image')
+
 
         if wallpaper:
+            if group.cloudinary_id_wall:
+                cloudinary.uploader.destroy(group.cloudinary_id_wall,resource_type='image')
             uploaded = upload_large(wallpaper,resource_type='auto')
             if (wallpaper.size / 1024 / 1024 ) > 10:
                 return JsonResponse({'error': 'Wallpaper must be less than 10 MB'}, status=400)
             group.wallpaper = uploaded['secure_url']
+            cloudinary_id=uploaded['public_id']
+            group.cloudinary_id_wall = cloudinary_id
             group.wallpaper_gradient = ''
 
         if image:
+            if group.cloudinary_id_image:
+                cloudinary.uploader.destroy(group.cloudinary_id_iamge,resource_type='image')
+
             uploaded = upload_large(image,resource_type='auto')
             if (image.size / 1024 / 1024 ) > 5:
                 return JsonResponse({'error': 'Image must be less than 5 MB'}, status=400)
             group.image = uploaded['secure_url']
+            cloudinary_id = uploaded['public_id']
+            group.cloudinary_id_image = cloudinary_id
 
         if wallpaper_gradient:
             group.wallpaper_gradient = wallpaper_gradient
@@ -2240,16 +2268,21 @@ def changeConvWallpaper(request):
 
 
         if remWall and remWall == 'remove':
+            if conv.cloudinary_id:
+                cloudinary.uploader.destroy(conv.cloudinary_id,resource_type='image')
             conv.wallpaper = None
 
         if wallpaper:
-            print(wallpaper,884887878)
-            print(wallpaper.size / 1024 / 1024, 'feig')
+            if conv.cloudinary_id:
+                cloudinary.uploader.destroy(conv.cloudinary_id,resource_type='image')
             uploaded = upload_large(wallpaper,resource_type='auto')
+            
             if (wallpaper.size / 1024 / 1024 ) > 10:
                 return JsonResponse({'error': 'Wallpaper must be less than 10 MB'}, status=400)
             conv.wallpaper = uploaded['secure_url']
             conv.wallpaper_gradient = ''
+            cloudinary_id = uploaded['public_id']
+            conv.cloudinary_id = cloudinary_id
         if wallpaper_gradient:
             conv.wallpaper_gradient = wallpaper_gradient
             conv.wallpaper = ''
@@ -3272,7 +3305,12 @@ def updateUserInfo(request):
 
         
         if profile_pic:
+            if user.cloudinary_id:
+                cloudinary.uploader.destroy(conv.cloudinary_id,resource_type='image')
             uploaded = upload_large(profile_pic,resource_type='auto')
+           
+            cloudinary_id = uploaded['public_id']
+            conv.cloudinary_id = cloudinary_id
             user.profile_pic = uploaded['secure_url']
         fullname = normalize_field('fullname', fullname)
         date_of_birth = normalize_field('date_of_birth', date_of_birth)
