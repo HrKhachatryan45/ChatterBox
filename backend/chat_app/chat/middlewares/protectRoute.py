@@ -1,6 +1,7 @@
 from django.http import JsonResponse
 from ..utils import decode_jwt
 from ..models import User
+
 class JWTAuthMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response

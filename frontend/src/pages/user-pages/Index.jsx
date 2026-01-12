@@ -47,7 +47,7 @@ const Index = () => {
       </div>
 
 
-      {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>}
+      {/* {!onlineUsers || onlineUsers.length === 0 &&  <FullScreenLoader/>} */}
 
 
      {onlineUsers && onlineUsers.length > 0 &&  <div className={'max-h-screen flex w-full'}>

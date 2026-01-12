@@ -433,6 +433,10 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
 
                     <DropdownMenuItem
                         className="cursor-pointer hover:bg-blue-500/10 focus:bg-blue-500/10 rounded-lg mx-1 my-0.5 transition-colors"
+                        onClick={(ev) => {
+                            ev.stopPropagation()
+                            ev.preventDefault()
+                        }}
                     >
                         <ShareMessage media_ids={[media.id]} message_ids={[]}/>
                     </DropdownMenuItem>
@@ -693,10 +697,7 @@ const Message = forwardRef(({ message, isLast,media,selectedData,setSelectedData
                                                 </DropdownMenuItem>
 
                                             <DropdownMenuItem
-                                                onClick={(ev) =>{
-                                                     ev.stopPropagation()
-                                                    ev.preventDefault()
-                                                }}
+                                               onSelect={(e) => e.preventDefault()}
                                                 className="cursor-pointer hover:bg-blue-500/10 focus:bg-blue-500/10 rounded-lg mx-1 my-0.5 transition-colors"
                                             >
                                                 <ShareMessage media_ids={[]} message_ids={[message.id]}/>

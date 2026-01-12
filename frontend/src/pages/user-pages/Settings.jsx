@@ -331,49 +331,120 @@ const exportHistory = async (config) => {
 };
 
 function urlBase64ToUint8Array(base64String) {
-  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  // Add padding if needed
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  
+  // Convert URL-safe base64 to standard base64
   const base64 = (base64String + padding)
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
 
-  const rawData = window.atob(base64);
+  // Decode base64 to binary string
+  const rawData = atob(base64);
+  
+  // Convert binary string to Uint8Array
   const outputArray = new Uint8Array(rawData.length);
-
-  for (let i = 0; i < rawData.length; ++i) {
+  for (let i = 0; i < rawData.length; i++) {
     outputArray[i] = rawData.charCodeAt(i);
   }
+  
   return outputArray;
 }
 
 const {saveSubscription} = useSaveSubscription()
- async function registerForPush() {
+
+// NEW: Function to re-register with fresh VAPID keys
+async function reRegisterForPush() {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
     console.error("Push notifications not supported");
     return;
   }
 
-  const reg = await navigator.serviceWorker.register("/sw.js");
+  try {
+    const reg = await navigator.serviceWorker.ready;
 
-  const permission = await Notification.requestPermission();
-  if (permission !== "granted") {
-    console.log("Permission denied");
+    // Step 1: Get existing subscription
+    const existingSubscription = await reg.pushManager.getSubscription();
+    
+    // Step 2: Unsubscribe if exists (don't call saveSubscription yet)
+    if (existingSubscription) {
+      console.log("Unsubscribing old subscription...");
+      await existingSubscription.unsubscribe();
+    }
+
+    // Step 3: Check permission
+    let permission = Notification.permission;
+    if (permission === "default") {
+      permission = await Notification.requestPermission();
+    }
+    
+    if (permission !== "granted") {
+      console.log("Permission denied");
+      return;
+    }
+
+    // Step 4: Create new subscription with current VAPID key
+    const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY;
+    const newSubscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+    });
+
+    // Step 5: Save the new subscription to backend
+    await saveSubscription(newSubscription, 'add');
+
+    console.log("✅ User re-subscribed successfully:", newSubscription);
+    return newSubscription;
+  } catch (error) {
+    console.error("Failed to re-register for push:", error);
+    throw error;
+  }
+}
+
+// UPDATED: Initial registration
+async function registerForPush() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    console.error("Push notifications not supported");
     return;
   }
 
-  const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY; 
-  const subscription = await reg.pushManager.subscribe({
-    userVisibleOnly: true,
-    applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
-  });
+  try {
+    const reg = await navigator.serviceWorker.ready;
 
-  await saveSubscription(subscription,'add')
+    // Check if already subscribed
+    const existingSubscription = await reg.pushManager.getSubscription();
+    if (existingSubscription) {
+      console.log("Already subscribed, updating subscription...");
+      // Re-register to ensure we have fresh credentials
+      return await reRegisterForPush();
+    }
 
-  console.log("User subscribed:", subscription);
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") {
+      console.log("Permission denied");
+      return;
+    }
+
+    const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY; 
+    const subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey),
+    });
+
+    await saveSubscription(subscription, 'add');
+
+    console.log("User subscribed:", subscription);
+    return subscription;
+  } catch (error) {
+    console.error("Failed to register for push:", error);
+    throw error;
+  }
 }
 
- async function unRegisterForPush() {
-
-  const reg = await navigator.serviceWorker.getRegistration();
+// UPDATED: Unregister function
+async function unRegisterForPush() {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
     if (reg) {
       const subscription = await reg.pushManager.getSubscription();
       if (subscription) {
@@ -381,10 +452,38 @@ const {saveSubscription} = useSaveSubscription()
         console.log("User unsubscribed from push notifications");
       }
     }
-  await saveSubscription({},'remove')
-  console.log("User unsubscribed:", {});
+    await saveSubscription({}, 'remove');
+    console.log("User unsubscribed successfully");
+  } catch (error) {
+    console.error("Failed to unregister from push:", error);
+    throw error;
+  }
+}
 
- }
+// UTILITY: Check subscription status
+async function checkPushSubscription() {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    return { supported: false, subscribed: false };
+  }
+
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (!reg) {
+      return { supported: true, subscribed: false };
+    }
+
+    const subscription = await reg.pushManager.getSubscription();
+    return {
+      supported: true,
+      subscribed: !!subscription,
+      subscription: subscription,
+    };
+  } catch (error) {
+    console.error("Error checking subscription:", error);
+    return { supported: true, subscribed: false, error };
+  }
+}
+
 
 
 
@@ -771,8 +870,15 @@ const {saveSubscription} = useSaveSubscription()
     {onlineUsers && onlineUsers.length > 0 &&  <div className="flex flex-1 overflow-hidden">
         {/* Settings Sidebar */}
         <div className="w-80 lg:w-80 md:w-72 sm:w-64 hidden sm:block bg-card border-r">
-          <div className="p-4 lg:p-6 border-b">
-           
+          <div className="p-4 lg:p-6 border-b flex items-center justify-start ">
+                   {authUser &&  <Button
+          variant="ghost"
+          size="icon"
+          className="lg:hidden mt-[4px]"
+          onClick={() => setNavSidebarOpen(!navSidebarOpen)}
+        >
+          <Menu className="w-5 h-5" />
+        </Button>}
             <h1 className="text-lg lg:text-xl font-semibold">Settings</h1>
           </div>
           <ScrollArea className="h-[calc(100vh-81px)]">

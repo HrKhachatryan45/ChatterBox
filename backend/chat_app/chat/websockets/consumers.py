@@ -1,7 +1,6 @@
 import datetime
 import os
 import uuid
-
 import redis.asyncio as redis
 from asgiref.sync import sync_to_async
 import json
@@ -9,7 +8,7 @@ import logging
 from channels.generic.websocket import AsyncWebsocketConsumer
 from django.utils import timezone
 
-redis_uri = os.getenv('REDIS_URI')
+redis_uri = os.getenv('REDIS_URI') or "redis://localhost:6379"
 
 redis_client = redis.from_url(redis_uri, decode_responses=True)
 

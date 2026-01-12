@@ -442,9 +442,9 @@ function GroupSideBar() {
                     </div>
 
                     {/* Horizontal Scrolling Media Grid */}
-                    <ScrollArea className="w-full">
-                        <div className="flex gap-2 pb-2">
-                            {filteredMedia.slice(0, 6).map((item, index) => (
+                  <div className="w-full h-20  items-center justify-start space-x-3 overflow-hidden">
+                        {/* <div className="flex gap-2 pb-2 "> */}
+                            {filteredMedia.slice(0, 3).map((item, index) => (
                                 <button
                                     key={item.id}
                                     onClick={() => openCarousel(item.id)}
@@ -474,9 +474,8 @@ function GroupSideBar() {
                                     <span className="text-xs text-muted-foreground">+{filteredMedia.length - 6}</span>
                                 </button>
                             )}
-                        </div>
-                        <ScrollBar orientation="horizontal"/>
-                    </ScrollArea>
+                        {/* </div> */}
+                    </div>
 
                     {/* File Categories */}
                     <div className="space-y-2">

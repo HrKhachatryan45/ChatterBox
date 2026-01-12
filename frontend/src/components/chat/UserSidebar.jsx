@@ -406,16 +406,16 @@ const formatDate = (dateString) => {
 
           {/* Links List */}
           {activeMediaType === 'links' && (
-              <div className="space-y-2 max-h-40 overflow-y-auto" >
+              <div className="space-y-2 max-h-40 overflow-y-auto  " >
                 {links.map((link) => (
-                    <a href={link.url} target={'_blank'} key={link.id} className="flex items-center gap-3 p-2 hover:bg-muted rounded-md cursor-pointer">
+                    <a href={link.url} target={'_blank'} key={link.id} className="w-full flex   items-center gap-3 p-2 hover:bg-muted rounded-md cursor-pointer">
                       <div className="w-8 h-8 bg-green-100 rounded-md flex items-center justify-center">
                         {link.icon?<img src={link.icon} className={'w-4 h-4 rounded-sm'}/>:<Link className="w-4 h-4 text-green-600" />}
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">{link.title}</p>
-                        <p className="text-xs text-muted-foreground truncate">{link.url}</p>
-                        <p className="text-xs text-muted-foreground">{formatTime(link.created_at)}</p>
+                      <div className="w-[80%]">
+                        <p className="text-sm font-medium truncate ">{link.title.slice(0,29)}...</p>
+                        <p className="text-xs text-muted-foreground truncate  ">{link.url.slice(0,29)}...</p>
+                        <p className="text-xs text-muted-foreground truncate">{formatTime(link.created_at)}</p>
                       </div>
                     </a>
                 ))}

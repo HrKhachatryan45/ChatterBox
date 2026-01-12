@@ -64,18 +64,24 @@ function ShareMessage({message_ids,media_ids,variant = 'default',setSelectedData
         setSelectedData([])
         setOpenS(false)
     }
+    useEffect(() => {
+        console.log(openS,'tracking');
+        
+    },[openS])
 
 
     return (
         <Dialog open={openS} onOpenChange={setOpenS}>
             <DialogTrigger asChild>
-                {variant === 'all' ?<Button className={'xl:text-[14px] lg:text-[14px] md:text-[14px] sm:text-[11px] text-[10px] xl:gap-2 lg:gap-2 md:gap-2 sm:gap-1 gap-0 xl:px-4 lg:px-4 md:px-4 sm:px-2 px-2 xl:py-2 lg:py-2 md:py-2 sm:py-1 py-1'} >
+                {variant === 'all' ?<div className={'xl:text-[14px] lg:text-[14px] md:text-[14px] sm:text-[11px] text-[10px] xl:gap-2 lg:gap-2 md:gap-2 sm:gap-1 gap-0 xl:px-4 lg:px-4 md:px-4 sm:px-2 px-2 xl:py-2 lg:py-2 md:py-2 sm:py-1 py-1'} >
               <Share className={'xl:h-4 xl:w-4 lg:h-4 lg:w-4 md:h-3 md:w-3 sm:w-3 sm:h-3 h-3 w-3 xl:mr-2 lg:mr-2 md:mr-2 sm:mr-1 mr-1'}/>
               Share
-            </Button> : <div className={'w-full h-fit flex items-center justify-start'}>
+            </div> :(variant == 'carousel' ? <div className={'w-full h-fit flex items-center justify-center'}>
+                    <Share className="w-5 h-5 text-white" />
+                </div>: <div className={'w-full h-fit flex items-center justify-start'}>
                     <Share className="mr-3 h-4 w-4 text-blue-500" />
                     <span className="font-medium">Share</span>
-                </div>}
+                </div>)}
 
             </DialogTrigger>
             <DialogContent className="sm:max-w-md">

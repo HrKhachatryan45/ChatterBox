@@ -114,36 +114,43 @@ def sendMessage(request):
         if not conversation:
             conversation = Conversation.objects.create()
             conversation.participants.add(sender, receiver)
-
-    message = None
-    if group:
-        message = Message.objects.create(
-            groupId=group.id,
-            sender=sender,
-            message=message_text
-        )
-    else:
-        message = Message.objects.create(
-            conversationId=conversation.id,
-            sender=sender,
-            receiver=receiver,
-            message=message_text
-        )
-
-    # Handle media uploads
-    if any(request.FILES.getlist(media_type) for media_type in ['photos', 'videos', 'audios', 'files']):
-        for media_type in ['photos', 'videos', 'audios', 'files']:
-            files = request.FILES.getlist(media_type)
-            for f in files:
-                uploaded = upload_large(f, resource_type='auto')
-                MessageMedia.objects.create(
-                    messageId=message.id,
-                    media_type=media_type[:-1],  # singular: photo, video, audio, file
-                    media_file=uploaded['secure_url'],
-                    media_name=f.name,
-                    cloudinary_id=uploaded['public_id']
+    try:
+        with transaction.atomic():
+            message = None
+            if group:
+                message = Message.objects.create(
+                    groupId=group.id,
+                    sender=sender,
+                    message=message_text
+                )
+            else:
+                message = Message.objects.create(
+                    conversationId=conversation.id,
+                    sender=sender,
+                    receiver=receiver,
+                    message=message_text
                 )
 
+            MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
+
+            # Handle media uploads
+            if any(request.FILES.getlist(media_type) for media_type in ['photos', 'videos', 'audios', 'files']):
+                for media_type in ['photos', 'videos', 'audios', 'files']:
+                    files = request.FILES.getlist(media_type)
+                    for f in files:
+                        if f.size > MAX_FILE_SIZE:
+                            raise ValueError(f'{media_type[:-1].capitalize()} too large. Max size is 10MB.')
+                        uploaded = upload_large(f, resource_type='auto')
+                        MessageMedia.objects.create(
+                            messageId=message.id,
+                            media_type=media_type[:-1],  # singular: photo, video, audio, file
+                            media_file=uploaded['secure_url'],
+                            media_name=f.name,
+                            cloudinary_id=uploaded['public_id']
+                        )
+    except Exception as e:
+        return JsonResponse({'error': str(e)}, status=500)
+    
     sender = toJson(sender, sender)
     receiver = toJson(receiver, receiver) if receiver else None
     msg_data = {
@@ -226,15 +233,19 @@ def sendMessage(request):
                         "url":os.getenv("FRONT_HOST_URL") + '/conversation/' + str(conversation.id)
                     }
                 }
-                webpush(
-                    subscription_info={
-                        "endpoint": sub.endpoint,
-                        "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
-                    },
-                    data=json.dumps(payload),
-                    vapid_private_key=settings.WEBPUSH_PRIVATE_KEY,
-                    vapid_claims={"sub": settings.WEBPUSH_EMAIL},
-                )
+                try:
+                    webpush(
+                        subscription_info={
+                            "endpoint": sub.endpoint,
+                            "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                        },
+                        data=json.dumps(payload),
+                        vapid_private_key=settings.WEBPUSH_PRIVATE_KEY,
+                        vapid_claims={"sub": settings.WEBPUSH_EMAIL},
+                    )
+                    print('dpone')
+                except Exception as e:
+                    print(f"Web push pailed: {e}")  
 
         emitSocketMessage(receiver_id, 'message.update', msg_data, 'created')
     else:
@@ -278,15 +289,19 @@ def sendMessage(request):
                             "url":os.getenv("FRONT_HOST_URL") + '/group/' + str(group.id)
                         }
                     }
-                    webpush(
-                        subscription_info={
-                            "endpoint": sub.endpoint,
-                            "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
-                        },
-                        data=json.dumps(payload),
-                        vapid_private_key=settings.WEBPUSH_PRIVATE_KEY,
-                        vapid_claims={"sub": settings.WEBPUSH_EMAIL},
-                    )
+                    try:
+                        print('lalaa')
+                        webpush(
+                            subscription_info={
+                                "endpoint": sub.endpoint,
+                                "keys": {"p256dh": sub.p256dh, "auth": sub.auth},
+                            },
+                            data=json.dumps(payload),
+                            vapid_private_key=settings.WEBPUSH_PRIVATE_KEY,
+                            vapid_claims={"sub": settings.WEBPUSH_EMAIL},
+                        )
+                    except Exception as e:
+                        print(f"Web push pailed: {e}")    
 
             emitSocketMessage(member.id, 'send.notification', {'notification': notificationJson})    
             emitSocketMessage(member.id,'message.update',msg_data,'created')
@@ -525,7 +540,6 @@ def toggleReactToMessage(request,messageId,mediaId = None):
     body = json.loads(request.body)
     is_delete = False
     if request.method == 'POST':
-
        try:
            message = Message.objects.get(id=uuid.UUID(messageId))
            if message.groupId:
@@ -620,7 +634,7 @@ def toggleReactToMessage(request,messageId,mediaId = None):
        elif message.groupId:
            msg_data['groupId'] = str(group.id)
 
-
+    
        if message.conversationId:
            if message.sender.id == request.user.id:
                recID = message.receiver.id
@@ -3310,7 +3324,7 @@ def updateUserInfo(request):
             uploaded = upload_large(profile_pic,resource_type='auto')
            
             cloudinary_id = uploaded['public_id']
-            conv.cloudinary_id = cloudinary_id
+            user.cloudinary_id = cloudinary_id
             user.profile_pic = uploaded['secure_url']
         fullname = normalize_field('fullname', fullname)
         date_of_birth = normalize_field('date_of_birth', date_of_birth)

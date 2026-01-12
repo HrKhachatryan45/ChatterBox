@@ -5,6 +5,7 @@ import {Dialog, DialogContent, DialogTitle} from "@/components/ui/dialog";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import useDeleteMedia from "../../hooks/USER/MESSAGE/useDeleteMedia.jsx";
 import {useAuthContext} from "../../context/useAuthContext.jsx";
+import ShareMessage from "./ShareMessage.jsx";
 
 function MediaCarousel({ open, onOpenChange, mediaItems, selectedIndex , onSelect }) {
   const [currentIndex, setCurrentIndex] = useState(selectedIndex);
@@ -129,8 +130,8 @@ function MediaCarousel({ open, onOpenChange, mediaItems, selectedIndex , onSelec
               <Button variant="ghost" size="icon" onClick={() => handleDownloadMedia(currentItem.media_file,currentItem.media_name)} className="text-white hover:bg-white/10">
                 <Download className="w-5 h-5" />
               </Button>
-              <Button variant="ghost" size="icon" className="text-white hover:bg-white/10">
-                <Share className="w-5 h-5" />
+              <Button variant="ghost" size="icon" onClick={(ev) => ev.stopPropagation()} className="text-white hover:bg-white/10">
+                  <ShareMessage media_ids={[currentItem.id]} message_ids={[currentItem.messageId]} variant={"carousel"}/>
               </Button>
               {currentItem.senderId === authUser.user.id && <Button  onClick={() => handleDeleteMedia(currentItem.messageId,currentItem.id)} variant="ghost" size="icon"  className="text-white hover:bg-white/10">
                 <Trash2 className="w-5 h-5" />

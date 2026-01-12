@@ -56,20 +56,13 @@ class Command(BaseCommand):
                 finally:
                     stream.close()
 
-            # Start Django server using venv python
             django_proc = subprocess.Popen(
-                [sys.executable, "manage.py", "runserver", "127.0.0.1:8000"],
-                # stdout=subprocess.PIPE,
-                # stderr=subprocess.PIPE
+                [sys.executable, "manage.py", "runserver", "0.0.0.0:8000"],
             )
 
-            # Start Uvicorn Socket.IO server using venv python
             uvicorn_proc = subprocess.Popen(
-                [sys.executable, "-m", "uvicorn", "chat_app.asgi:application", "--host", "127.0.0.1", "--port", "8001"],
-                # stdout=subprocess.PIPE,
-                # stderr=subprocess.PIPE
+                [sys.executable, "-m", "uvicorn", "chat_app.asgi:application", "--host", "0.0.0.0", "--port", "8001"],
             )
-
             # we get the error or info and pipe them to logging of server django
             # threading.Thread(target=log_stream,args=(django_proc.stdout,),daemon=True).start()
             # threading.Thread(target=log_stream,args=(django_proc.stderr,), daemon=True).start()

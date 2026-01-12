@@ -12,9 +12,10 @@ import {useSocketContext} from "@/context/useSocketContext";
 import VoicemailPlayer from "react-voicemail-player";
 import 'react-voicemail-player/dist/react-voicemail-player.css'
 import useEditMessage from "../../hooks/USER/MESSAGE/useEditMessage.jsx";
-
+import {toast} from "../../hooks/use-toast"
 
 function MessageInput() {
+
     const [messageText, setMessageText] = useState("");
     const [showEmojiPicker, setShowEmojiPicker] = useState(false);
     const [selectedOne, setSelectedOne] = useState(null);
@@ -25,11 +26,13 @@ function MessageInput() {
     const [startedRecording, setStartedRecording] = useState(false);
 
     const { authUser } = useAuthContext();
-    const { sendMessage, loading } = useSendMessage();
+    const { sendMessage, loading,error:someError } = useSendMessage();
     const { socket } = useSocketContext();
     const location = useLocation();
     const isGroup = location.pathname.includes('group');
     const { groupId, convId } = useParams();
+
+
 
     const photosRef = useRef([]);
     const videosRef = useRef([]);
@@ -79,6 +82,18 @@ function MessageInput() {
         setSelectedOne(null);
         setStartedRecording(false);
     };
+
+    useEffect(() => {
+        if (someError){
+            setTimeout(() => {
+                toast({
+                    title: "Error",
+                    description: someError,
+                    variant: "destructive",
+                });
+            }, 500);
+        }
+    },[someError])
 
     const handleSelectMedia = (ev) => {
         const files = ev.target.files;

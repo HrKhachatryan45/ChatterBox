@@ -1,4 +1,5 @@
 import {BrowserRouter, Routes, Route, Navigate} from "react-router-dom";
+import { ToastViewport } from "./components/util-components/ToastViewport";
 // import Index from "./pages/user-pages";
 // import NotFound from "./pages/util-pages/NotFound.jsx";
 // import  Login  from "./pages/auth-pages/Login.jsx";
@@ -177,7 +178,7 @@ useEffect(() => {
             <Route path="/reset-password/:uid64/:token/:is_2fa_enabled" element={!authUser?<ResetPassword />:<Navigate to={'/'}/>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
-
+          <ToastViewport />
           {authUser && callState?.callType && <CallManager />}
           {authUser && groupState?.callType && <CallGroupManager />}
         </Suspense>

@@ -282,6 +282,7 @@ def login(request):
                 user.save()
             elif not any(str(d.get('deviceId')) == str(deviceDetails['deviceId']) for d in user.devices) and user.is_2fa_enabled:
                 return JsonResponse({'error':'Unrecognized device verify it with 2FA','userId':str(user.id),'deviceFull':json.dumps({**location,**deviceDetails})},status=400)    
+            print(user.id,1345)
             try:
                 receiverObj = User.objects.get(id=user.id)
                 senderObj = User.objects.get(email=os.getenv('SYSTEM_EMAIL'))

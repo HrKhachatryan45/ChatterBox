@@ -31,7 +31,8 @@ SECRET_KEY = os.getenv('SECRET_KEY')
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = os.getenv('DEBUG')
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', '192.168.2.105', '192.168.2.123', '172.30.112.1']
+
 
 
 # Application definition
@@ -56,7 +57,7 @@ MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',  # Must be early
     'django.contrib.sessions.middleware.SessionMiddleware',  # MUST come before auth
     'django.middleware.common.CommonMiddleware',
-    'django.middleware.csrf.CsrfViewMiddleware',
+    # 'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',  # Sets request.user
     'django.contrib.messages.middleware.MessageMiddleware',
     'chat.middlewares.protectRoute.JWTAuthMiddleware',
@@ -176,14 +177,17 @@ CORS_ALLOWED_ORIGINS = [
     "http://localhost:5173",  # Your Vite dev server
     "http://127.0.0.1:5173",
     "http://172.30.112.1:5173",
-    "http://192.168.2.105:5173"
+    "http://192.168.2.105:5173",
+    "http://192.168.2.123:5173"
 ]
 CSRF_TRUSTED_ORIGINS = [
     f"{front_host_url}",
     "http://127.0.0.1:5173",
     "http://172.30.112.1:5173",
     "http://192.168.2.105:5173",
-    "https://v05j1kbk-5173.uks1.devtunnels.ms"
+    "https://v05j1kbk-5173.uks1.devtunnels.ms",
+    "http://192.168.2.123:5173",
+    "http://192.168.2.123:8000"
 ]
 
 GOOGLE_CLIENT_ID= os.getenv('GOOGLE_CLIENT_ID')
