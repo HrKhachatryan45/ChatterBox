@@ -17,13 +17,13 @@ function Archive() {
   const {authUser} = useAuthContext()
   const [selectedItems,setSelectedItems] = useState([])
 
-      const handleChatToggle = (id,type) => {
-        setSelectedItems(prev =>
-            prev.find(chat => chat.id === id)
-                ? prev.filter(chat => chat.id !== id)
-                : [...prev,{id,type}]
-        );
-    };
+  const handleChatToggle = (id,type) => {
+    setSelectedItems(prev =>
+      prev.find(chat => chat.id === id)
+          ? prev.filter(chat => chat.id !== id)
+          : [...prev,{id,type}]
+    );
+  };
 
 
   useEffect(() => {

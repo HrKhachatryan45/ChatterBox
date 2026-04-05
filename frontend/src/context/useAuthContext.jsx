@@ -9,10 +9,10 @@ export const useAuthContext = () => {
 
 
 export const AuthContextProvider = ({ children }) => {
-       const [authUser, setAuthUser] = useState(() => {
-        const storedUser = localStorage.getItem('user');
-        return storedUser ? JSON.parse(storedUser) : null;
-    });
+        const [authUser, setAuthUser] = useState(() => {
+            const storedUser = localStorage.getItem('user');
+            return storedUser ? JSON.parse(storedUser) : null;
+        });
 
     useEffect(() => {
         if (authUser) {
